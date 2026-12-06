@@ -25,7 +25,9 @@ async def search_events(
     username: Optional[str] = Query(None, description="IAM username or principal"),
     event_name: Optional[str] = Query(None, description="AWS/Cloud API event name (e.g. GetCallerIdentity)"),
     event_type: Optional[str] = Query(None, description="Event classification type (e.g. AUTHENTICATION, FAILED_LOGIN, UPDATE_POLICY)"),
-    region: Optional[str] = Query(None, description="AWS region (e.g. ap-south-1)"),
+    region: Optional[str] = Query(None, description="Cloud region or location (e.g. ap-south-1, us-central1)"),
+    project_id: Optional[str] = Query(None, description="GCP Project ID filter"),
+    service_name: Optional[str] = Query(None, description="Cloud service name filter (e.g. iam.googleapis.com)"),
     is_incident: Optional[bool] = Query(None, description="Filter for incident-generating events vs routine events"),
     search: Optional[str] = Query(None, description="Free text search query across event fields"),
     start_date: Optional[str] = Query(None, description="Start timestamp (ISO 8601)"),
@@ -49,6 +51,8 @@ async def search_events(
             event_name=event_name,
             event_type=event_type,
             region=region,
+            project_id=project_id,
+            service_name=service_name,
             is_incident=is_incident,
             search=search,
             start_date=start_date,
@@ -68,6 +72,7 @@ async def search_events(
 
 @router.get("/stats")
 async def get_event_stats(
+    provider: Optional[str] = Query(None, description="Optional cloud provider filter (e.g. AWS, GCP)"),
     current_user=Depends(require_role("ADMIN", "ANALYST"))
 ):
     """
@@ -75,7 +80,7 @@ async def get_event_stats(
     Accessible by ADMIN and ANALYST.
     """
     try:
-        return event_service.get_stats()
+        return event_service.get_stats(provider=provider)
     except Exception as e:
         logger.exception(f"Failed to fetch event statistics: {e}")
         raise HTTPException(

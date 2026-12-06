@@ -39,7 +39,7 @@ def test_01_create_policy_version_matches_iam_policy_changed():
     Verified test event:
     - AWS event name: CreatePolicyVersion
     - Event source: iam.amazonaws.com
-    - Policy ARN: arn:aws:iam::195236889241:policy/CloudGuardian-Correlation-Test
+    - Policy ARN: arn:aws:iam::111122223333:policy/CloudGuardian-Correlation-Test
     - Actor identity type: Root
     - MFA authenticated: true
     Must trigger IAM_POLICY_CHANGED (MEDIUM), but NOT IAM_PRIVILEGE_ESCALATION or ROOT_ACCOUNT_USAGE.
@@ -48,9 +48,9 @@ def test_01_create_policy_version_matches_iam_policy_changed():
         "eventVersion": "1.08",
         "userIdentity": {
             "type": "Root",
-            "principalId": "195236889241",
-            "arn": "arn:aws:iam::195236889241:root",
-            "accountId": "195236889241",
+            "principalId": "111122223333",
+            "arn": "arn:aws:iam::111122223333:root",
+            "accountId": "111122223333",
             "userName": "root"
         },
         "eventTime": "2026-10-22T03:00:00Z",
@@ -60,7 +60,7 @@ def test_01_create_policy_version_matches_iam_policy_changed():
         "sourceIPAddress": "198.51.100.1",
         "userAgent": "aws-cli/2.15.0",
         "requestParameters": {
-            "policyArn": "arn:aws:iam::195236889241:policy/CloudGuardian-Correlation-Test",
+            "policyArn": "arn:aws:iam::111122223333:policy/CloudGuardian-Correlation-Test",
             "policyDocument": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":\"sts:GetCallerIdentity\",\"Resource\":\"*\"}]}",
             "setAsDefault": True
         },
@@ -223,9 +223,9 @@ def test_05_root_identity_fields_and_root_account_usage():
         "eventVersion": "1.08",
         "userIdentity": {
             "type": "Root",
-            "principalId": "195236889241",
-            "arn": "arn:aws:iam::195236889241:root",
-            "accountId": "195236889241"
+            "principalId": "111122223333",
+            "arn": "arn:aws:iam::111122223333:root",
+            "accountId": "111122223333"
         },
         "eventTime": "2026-10-22T03:20:00Z",
         "eventSource": "signin.amazonaws.com",
@@ -257,9 +257,9 @@ def test_05_root_identity_fields_and_root_account_usage():
         "eventVersion": "1.08",
         "userIdentity": {
             "type": "Root",
-            "principalId": "195236889241",
-            "arn": "arn:aws:iam::195236889241:root",
-            "accountId": "195236889241",
+            "principalId": "111122223333",
+            "arn": "arn:aws:iam::111122223333:root",
+            "accountId": "111122223333",
             "userName": "root"
         },
         "eventTime": "2026-10-22T03:21:00Z",
@@ -290,9 +290,9 @@ def test_05_root_identity_fields_and_root_account_usage():
         "eventVersion": "1.08",
         "userIdentity": {
             "type": "Root",
-            "principalId": "195236889241",
-            "arn": "arn:aws:iam::195236889241:root",
-            "accountId": "195236889241"
+            "principalId": "111122223333",
+            "arn": "arn:aws:iam::111122223333:root",
+            "accountId": "111122223333"
         },
         "eventTime": "2026-10-22T03:22:00Z",
         "eventSource": "ec2.amazonaws.com",
@@ -353,9 +353,9 @@ def test_06_matching_correlation_alert_contributes_to_risk_scoring():
         "eventVersion": "1.08",
         "userIdentity": {
             "type": "Root",
-            "principalId": "195236889241",
-            "arn": "arn:aws:iam::195236889241:root",
-            "accountId": "195236889241",
+            "principalId": "111122223333",
+            "arn": "arn:aws:iam::111122223333:root",
+            "accountId": "111122223333",
             "userName": "root"
         },
         "eventTime": "2026-10-22T03:30:00Z",
@@ -364,7 +364,7 @@ def test_06_matching_correlation_alert_contributes_to_risk_scoring():
         "awsRegion": "us-east-1",
         "sourceIPAddress": "198.51.100.8",
         "requestParameters": {
-            "policyArn": "arn:aws:iam::195236889241:policy/CloudGuardian-Correlation-Test",
+            "policyArn": "arn:aws:iam::111122223333:policy/CloudGuardian-Correlation-Test",
             "setAsDefault": True
         },
         "readOnly": False,

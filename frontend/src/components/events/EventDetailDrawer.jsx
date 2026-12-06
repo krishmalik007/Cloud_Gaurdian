@@ -113,6 +113,30 @@ export default function EventDetailDrawer({ isOpen, onClose, event }) {
                   {timestamp ? new Date(timestamp).toLocaleString() : 'N/A'}
                 </span>
               </div>
+              {event.project_id && (
+                <div className="flex items-center gap-2 text-text-secondary">
+                  <span className="font-semibold text-text-muted">Project / Account:</span>
+                  <span className="font-mono text-text-primary truncate">{event.project_id}</span>
+                </div>
+              )}
+              {event.service_name && (
+                <div className="flex items-center gap-2 text-text-secondary">
+                  <span className="font-semibold text-text-muted">Cloud Service:</span>
+                  <span className="font-mono text-text-primary truncate">{event.service_name}</span>
+                </div>
+              )}
+              {event.resource && (
+                <div className="flex items-center gap-2 text-text-secondary md:col-span-2">
+                  <span className="font-semibold text-text-muted">Target Resource:</span>
+                  <span className="font-mono text-text-primary truncate" title={event.resource}>{event.resource}</span>
+                </div>
+              )}
+              {event.action_status && (
+                <div className="flex items-center gap-2 text-text-secondary">
+                  <span className="font-semibold text-text-muted">Operation Status:</span>
+                  <span className="font-mono text-text-primary">{event.action_status}</span>
+                </div>
+              )}
             </div>
           </div>
 

@@ -15,6 +15,9 @@ env/
 # Environment Variables
 .env
 .env.*
+!.env.example
+!backend/.env.example
+!frontend/.env.example
 
 # Logs
 logs/
@@ -85,3 +88,15 @@ backend/pip_freeze.txt
 generate_certs.py
 regen_certs.py
 test_eb.py
+
+# AWS & GCP runtime checkpoints, quarantine & credentials
+backend/data/s3_checkpoints.json
+backend/data/gcp_checkpoints.json
+backend/data/*.tmp
+backend/data/quarantine/
+backend/data/security_backup/
+backend/scratch_*.py
+scratch_*.py
+application_default_credentials.json
+*service-account*.json
+gcp-key*.json

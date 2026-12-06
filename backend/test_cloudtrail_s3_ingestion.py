@@ -72,9 +72,9 @@ def sample_failed_console_login_record() -> dict:
         "eventVersion": "1.08",
         "userIdentity": {
             "type": "IAMUser",
-            "principalId": "AIDA195236889241EXAMPLE",
-            "arn": "arn:aws:iam::195236889241:user/security-analyst",
-            "accountId": "195236889241",
+            "principalId": "AIDA111122223333EXAMPLE",
+            "arn": "arn:aws:iam::111122223333:user/security-analyst",
+            "accountId": "111122223333",
             "userName": "security-analyst"
         },
         "eventTime": "2026-10-20T04:15:30Z",
@@ -97,7 +97,7 @@ def sample_failed_console_login_record() -> dict:
         "readOnly": False,
         "eventType": "AwsConsoleSignIn",
         "managementEvent": True,
-        "recipientAccountId": "195236889241",
+        "recipientAccountId": "111122223333",
         "eventCategory": "Management"
     }
 
@@ -108,9 +108,9 @@ def sample_successful_console_login_record() -> dict:
         "eventVersion": "1.08",
         "userIdentity": {
             "type": "IAMUser",
-            "principalId": "AIDA195236889241EXAMPLE",
-            "arn": "arn:aws:iam::195236889241:user/security-analyst",
-            "accountId": "195236889241",
+            "principalId": "AIDA111122223333EXAMPLE",
+            "arn": "arn:aws:iam::111122223333:user/security-analyst",
+            "accountId": "111122223333",
             "userName": "security-analyst"
         },
         "eventTime": "2026-10-20T04:20:00Z",
@@ -126,16 +126,16 @@ def sample_successful_console_login_record() -> dict:
         "readOnly": False,
         "eventType": "AwsConsoleSignIn",
         "managementEvent": True,
-        "recipientAccountId": "195236889241"
+        "recipientAccountId": "111122223333"
     }
 
 
 @pytest.fixture
-def isolated_checkpoint_repo():
+def isolated_checkpoint_repo(tmp_path):
     """Provides an isolated in-memory S3CheckpointRepository."""
     mock_os = MagicMock()
     mock_os.indices.exists.return_value = True
-    repo = S3CheckpointRepository(opensearch_client=mock_os)
+    repo = S3CheckpointRepository(opensearch_client=mock_os, disk_file=tmp_path / "s3_checkpoints.json")
     repo.clear_local_cache()
     return repo
 
@@ -152,20 +152,20 @@ def test_01_s3_object_listing_and_pagination(isolated_checkpoint_repo):
     # Simulate 2 pages of S3 results
     page1 = {
         "Contents": [
-            {"Key": "AWSLogs/195236889241/CloudTrail/ap-south-1/2026/10/20/log1.json.gz", "LastModified": "2026-10-20T01:00:00Z"},
-            {"Key": "AWSLogs/195236889241/CloudTrail/us-east-1/2026/10/20/log2.json.gz", "LastModified": "2026-10-20T02:00:00Z"},
+            {"Key": "AWSLogs/111122223333/CloudTrail/ap-south-1/2026/10/20/log1.json.gz", "LastModified": "2026-10-20T01:00:00Z"},
+            {"Key": "AWSLogs/111122223333/CloudTrail/us-east-1/2026/10/20/log2.json.gz", "LastModified": "2026-10-20T02:00:00Z"},
         ]
     }
     page2 = {
         "Contents": [
-            {"Key": "AWSLogs/195236889241/CloudTrail/eu-north-1/2026/10/20/log3.json.gz", "LastModified": "2026-10-20T03:00:00Z"},
+            {"Key": "AWSLogs/111122223333/CloudTrail/eu-north-1/2026/10/20/log3.json.gz", "LastModified": "2026-10-20T03:00:00Z"},
         ]
     }
     mock_paginator.paginate.return_value = [page1, page2]
     mock_s3.get_paginator.return_value = mock_paginator
 
     service = CloudTrailS3IngestionService(checkpoint_repo=isolated_checkpoint_repo, s3_client=mock_s3)
-    objects = service._discover_objects("my-bucket", "AWSLogs/195236889241/CloudTrail/")
+    objects = service._discover_objects("my-bucket", "AWSLogs/111122223333/CloudTrail/")
 
     assert len(objects) == 3
     assert objects[0]["Key"].endswith("log1.json.gz")
@@ -185,10 +185,10 @@ def test_02_filtering_json_gz_objects(isolated_checkpoint_repo):
 
     page = {
         "Contents": [
-            {"Key": "AWSLogs/195236889241/CloudTrail/ap-south-1/valid.json.gz"},
-            {"Key": "AWSLogs/195236889241/CloudTrail/ap-south-1/digest.json"},
-            {"Key": "AWSLogs/195236889241/CloudTrail/ap-south-1/README.txt"},
-            {"Key": "AWSLogs/195236889241/CloudTrail/eu-north-1/valid2.json.gz"},
+            {"Key": "AWSLogs/111122223333/CloudTrail/ap-south-1/valid.json.gz"},
+            {"Key": "AWSLogs/111122223333/CloudTrail/ap-south-1/digest.json"},
+            {"Key": "AWSLogs/111122223333/CloudTrail/ap-south-1/README.txt"},
+            {"Key": "AWSLogs/111122223333/CloudTrail/eu-north-1/valid2.json.gz"},
         ]
     }
     mock_paginator.paginate.return_value = [page]
@@ -302,15 +302,15 @@ def test_06_discovering_logs_from_different_region_folders(isolated_checkpoint_r
     mock_paginator = MagicMock()
 
     regional_files = [
-        {"Key": "AWSLogs/195236889241/CloudTrail/eu-north-1/2026/10/20/log_eu.json.gz"},
-        {"Key": "AWSLogs/195236889241/CloudTrail/us-east-1/2026/10/20/log_us.json.gz"},
-        {"Key": "AWSLogs/195236889241/CloudTrail/ap-south-1/2026/10/20/log_ap.json.gz"},
+        {"Key": "AWSLogs/111122223333/CloudTrail/eu-north-1/2026/10/20/log_eu.json.gz"},
+        {"Key": "AWSLogs/111122223333/CloudTrail/us-east-1/2026/10/20/log_us.json.gz"},
+        {"Key": "AWSLogs/111122223333/CloudTrail/ap-south-1/2026/10/20/log_ap.json.gz"},
     ]
     mock_paginator.paginate.return_value = [{"Contents": regional_files}]
     mock_s3.get_paginator.return_value = mock_paginator
 
     service = CloudTrailS3IngestionService(checkpoint_repo=isolated_checkpoint_repo, s3_client=mock_s3)
-    objects = service._discover_objects("my-bucket", "AWSLogs/195236889241/CloudTrail/")
+    objects = service._discover_objects("my-bucket", "AWSLogs/111122223333/CloudTrail/")
 
     assert len(objects) == 3
     regions_found = {obj["Key"].split("/")[3] for obj in objects}
@@ -595,7 +595,7 @@ def test_18_existing_sqs_ingestion_pipeline_remains_unchanged():
         "ReceiptHandle": "receipt-xyz",
         "Body": json.dumps({
             "source": "aws.signin",
-            "account": "195236889241",
+            "account": "111122223333",
             "region": "eu-north-1",
             "time": "2026-10-20T04:15:30Z",
             "detail": {
@@ -838,9 +838,12 @@ def test_25_session_creation_failure_handled_gracefully():
 # 26. Cross-Stream SQS and S3 eventID Deduplication
 # ==============================================================================
 
-def test_26_cross_stream_sqs_and_s3_event_id_deduplication():
+def test_26_cross_stream_sqs_and_s3_event_id_deduplication(tmp_path):
     """Verify an event processed by SQS is not re-published by S3 ingestion."""
-    repo = S3CheckpointRepository()
+    mock_os = MagicMock()
+    mock_os.indices.exists.return_value = True
+    mock_os.get.side_effect = Exception("Not found")
+    repo = S3CheckpointRepository(opensearch_client=mock_os, disk_file=tmp_path / "s3_checkpoints.json")
     repo.clear_local_cache()
 
     event_id = "evt-cross-stream-100"
@@ -867,9 +870,12 @@ def test_26_cross_stream_sqs_and_s3_event_id_deduplication():
 # 27. SQS Drops Duplicate eventID Already Ingested by S3
 # ==============================================================================
 
-def test_27_sqs_duplicate_event_id_dropped_before_kafka():
+def test_27_sqs_duplicate_event_id_dropped_before_kafka(tmp_path):
     """Verify SQS consumer drops duplicate CloudTrail event if already ingested via S3."""
-    repo = S3CheckpointRepository()
+    mock_os = MagicMock()
+    mock_os.indices.exists.return_value = True
+    mock_os.get.side_effect = Exception("Not found")
+    repo = S3CheckpointRepository(opensearch_client=mock_os, disk_file=tmp_path / "s3_checkpoints.json")
     repo.clear_local_cache()
 
     event_id = "evt-s3-ingested-200"
@@ -1085,12 +1091,12 @@ def test_31_safe_incident_data_includes_title_and_event_name():
 # 32. Repeated S3 Scan Skips Already Processed Files
 # ==============================================================================
 
-def test_32_repeated_s3_scan_skips_already_processed_files():
+def test_32_repeated_s3_scan_skips_already_processed_files(tmp_path):
     """Verify a second scan cycle over the same bucket/files skips already processed objects."""
     mock_os = MagicMock()
     mock_os.get.side_effect = Exception("Not found")
     mock_os.indices.exists.return_value = True
-    repo = S3CheckpointRepository(opensearch_client=mock_os)
+    repo = S3CheckpointRepository(opensearch_client=mock_os, disk_file=tmp_path / "s3_checkpoints.json")
     repo.clear_local_cache()
 
     rec = sample_failed_console_login_record()
@@ -1099,7 +1105,7 @@ def test_32_repeated_s3_scan_skips_already_processed_files():
 
     mock_s3 = MagicMock()
     mock_s3.get_paginator.return_value.paginate.return_value = [
-        {"Contents": [{"Key": "AWSLogs/195236889241/CloudTrail/us-east-1/log1-unique32.json.gz", "ETag": '"etag-repeat"'}]}
+        {"Contents": [{"Key": "AWSLogs/111122223333/CloudTrail/us-east-1/log1-unique32.json.gz", "ETag": '"etag-repeat"'}]}
     ]
     mock_s3.get_object.return_value = {"Body": io.BytesIO(gz_bytes)}
 
@@ -1123,7 +1129,7 @@ def test_32_repeated_s3_scan_skips_already_processed_files():
 # 33. Restart-Safe Checkpoint Restores from OpenSearch
 # ==============================================================================
 
-def test_33_restart_safe_checkpoint_restores_from_opensearch():
+def test_33_restart_safe_checkpoint_restores_from_opensearch(tmp_path):
     """Verify checkpoint repository reconstructs state from OpenSearch upon application restart."""
     mock_os = MagicMock()
     mock_os.get.return_value = {
@@ -1135,7 +1141,7 @@ def test_33_restart_safe_checkpoint_restores_from_opensearch():
     }
     mock_os.indices.exists.return_value = True
 
-    restarted_repo = S3CheckpointRepository(opensearch_client=mock_os)
+    restarted_repo = S3CheckpointRepository(opensearch_client=mock_os, disk_file=tmp_path / "s3_checkpoints.json")
     assert restarted_repo.is_file_processed("some-key.json.gz", "etag-restart-123") is True
 
 
@@ -1143,11 +1149,11 @@ def test_33_restart_safe_checkpoint_restores_from_opensearch():
 # 34. Failed Kafka Publication Leaves File Unconfirmed and Retried
 # ==============================================================================
 
-def test_34_failed_kafka_publication_not_marked_processed_and_retried():
+def test_34_failed_kafka_publication_not_marked_processed_and_retried(tmp_path):
     """Verify Kafka delivery failure leaves file unconfirmed and retries on subsequent scan."""
     mock_os = MagicMock()
     mock_os.get.return_value = {"found": False}
-    repo = S3CheckpointRepository(opensearch_client=mock_os)
+    repo = S3CheckpointRepository(opensearch_client=mock_os, disk_file=tmp_path / "s3_checkpoints.json")
     repo.clear_local_cache()
 
     rec = sample_failed_console_login_record()
@@ -1156,7 +1162,7 @@ def test_34_failed_kafka_publication_not_marked_processed_and_retried():
 
     mock_s3 = MagicMock()
     mock_s3.get_paginator.return_value.paginate.return_value = [
-        {"Contents": [{"Key": "AWSLogs/195236889241/CloudTrail/us-east-1/retry-log.json.gz", "ETag": '"etag-retry"'}]}
+        {"Contents": [{"Key": "AWSLogs/111122223333/CloudTrail/us-east-1/retry-log.json.gz", "ETag": '"etag-retry"'}]}
     ]
     mock_s3.get_object.side_effect = lambda **kwargs: {"Body": io.BytesIO(gz_bytes)}
 
@@ -1166,14 +1172,14 @@ def test_34_failed_kafka_publication_not_marked_processed_and_retried():
     with patch.object(service, "_publish_records_to_kafka", return_value={"success": False, "error": "Broker down"}):
         stats1 = service.scan_and_process()
         assert stats1["files_failed"] == 1
-        assert repo.is_file_processed("AWSLogs/195236889241/CloudTrail/us-east-1/retry-log.json.gz") is False
-        assert repo.get_retry_count("AWSLogs/195236889241/CloudTrail/us-east-1/retry-log.json.gz") == 1
+        assert repo.is_file_processed("AWSLogs/111122223333/CloudTrail/us-east-1/retry-log.json.gz") is False
+        assert repo.get_retry_count("AWSLogs/111122223333/CloudTrail/us-east-1/retry-log.json.gz") == 1
 
     # Second attempt: Kafka recovers
     with patch.object(service, "_publish_records_to_kafka", return_value={"success": True}):
         stats2 = service.scan_and_process()
         assert stats2["files_succeeded"] == 1
-        assert repo.is_file_processed("AWSLogs/195236889241/CloudTrail/us-east-1/retry-log.json.gz") is True
+        assert repo.is_file_processed("AWSLogs/111122223333/CloudTrail/us-east-1/retry-log.json.gz") is True
 
 
 # ==============================================================================
@@ -1186,9 +1192,9 @@ def test_35_aws_user_notifications_normalized_as_monitoring_with_risk_0():
         "eventVersion": "1.08",
         "userIdentity": {
             "type": "IAMUser",
-            "principalId": "AIDA195236889241EXAMPLE",
-            "arn": "arn:aws:iam::195236889241:user/security-analyst",
-            "accountId": "195236889241",
+            "principalId": "AIDA111122223333EXAMPLE",
+            "arn": "arn:aws:iam::111122223333:user/security-analyst",
+            "accountId": "111122223333",
             "userName": "security-analyst"
         },
         "eventTime": "2026-10-20T04:15:30Z",
@@ -1201,7 +1207,7 @@ def test_35_aws_user_notifications_normalized_as_monitoring_with_risk_0():
         "readOnly": True,
         "eventType": "AwsApiCall",
         "managementEvent": True,
-        "recipientAccountId": "195236889241",
+        "recipientAccountId": "111122223333",
         "eventCategory": "Management",
         "provider": "AWS"
     }

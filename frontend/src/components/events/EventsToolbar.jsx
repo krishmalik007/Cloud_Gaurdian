@@ -60,6 +60,22 @@ export default function EventsToolbar({ filters, onFilterChange, onRefresh, isRe
     });
   };
 
+  const handleProjectChange = (e) => {
+    onFilterChange({
+      ...filters,
+      project_id: e.target.value || null,
+      page: 1,
+    });
+  };
+
+  const handleServiceChange = (e) => {
+    onFilterChange({
+      ...filters,
+      service_name: e.target.value || null,
+      page: 1,
+    });
+  };
+
   const handleClearAllFilters = () => {
     onFilterChange({
       ...filters,
@@ -70,6 +86,8 @@ export default function EventsToolbar({ filters, onFilterChange, onRefresh, isRe
       event_name: null,
       event_type: null,
       region: null,
+      project_id: null,
+      service_name: null,
       search: null,
       is_incident: null,
       page: 1,
@@ -82,6 +100,8 @@ export default function EventsToolbar({ filters, onFilterChange, onRefresh, isRe
     filters.risk_level ||
     filters.status ||
     filters.region ||
+    filters.project_id ||
+    filters.service_name ||
     filters.is_incident !== null
   );
 
@@ -161,8 +181,27 @@ export default function EventsToolbar({ filters, onFilterChange, onRefresh, isRe
             <option value="us-east-1">us-east-1 (N. Virginia)</option>
             <option value="us-west-2">us-west-2 (Oregon)</option>
             <option value="us-east-2">us-east-2 (Ohio)</option>
+            <option value="global">global (GCP Global)</option>
             <option value="Unknown">Unknown Region</option>
           </select>
+
+          {/* GCP Project ID */}
+          <input
+            type="text"
+            placeholder="GCP Project ID..."
+            value={filters.project_id || ''}
+            onChange={handleProjectChange}
+            className="px-2.5 py-2 text-xs bg-background border border-border-color rounded-lg text-text-primary placeholder:text-text-muted focus:outline-none focus:border-primary-blue w-36"
+          />
+
+          {/* Service Name */}
+          <input
+            type="text"
+            placeholder="Service name..."
+            value={filters.service_name || ''}
+            onChange={handleServiceChange}
+            className="px-2.5 py-2 text-xs bg-background border border-border-color rounded-lg text-text-primary placeholder:text-text-muted focus:outline-none focus:border-primary-blue w-40"
+          />
 
           {/* Classification */}
           <select

@@ -163,8 +163,26 @@ export default function IncidentDetailContent({ incidentId }) {
               </div>
               <div className="flex flex-col gap-1">
                 <span className="text-text-muted font-medium">Region</span>
-                <span className="font-semibold text-text-primary">{incident.event_summary?.region || '-'}</span>
+                <span className="font-semibold text-text-primary">{incident.event_summary?.region || incident.region || '-'}</span>
               </div>
+              {(incident.project_id || incident.event_summary?.project_id) && (
+                <div className="flex flex-col gap-1">
+                  <span className="text-text-muted font-medium">Project / Account</span>
+                  <span className="font-mono text-text-primary">{incident.project_id || incident.event_summary?.project_id}</span>
+                </div>
+              )}
+              {(incident.service_name || incident.event_summary?.service_name) && (
+                <div className="flex flex-col gap-1">
+                  <span className="text-text-muted font-medium">Cloud Service</span>
+                  <span className="font-mono text-text-primary">{incident.service_name || incident.event_summary?.service_name}</span>
+                </div>
+              )}
+              {(incident.resource || incident.event_summary?.resource) && (
+                <div className="flex flex-col gap-1 md:col-span-2">
+                  <span className="text-text-muted font-medium">Target Resource</span>
+                  <span className="font-mono text-text-primary break-all">{incident.resource || incident.event_summary?.resource}</span>
+                </div>
+              )}
               <div className="flex flex-col gap-1 md:col-span-2">
                 <span className="text-text-muted font-medium">Timestamp</span>
                 <span className="font-semibold text-text-secondary">{incident.event_summary?.timestamp ? new Date(incident.event_summary.timestamp).toLocaleString() : '-'}</span>

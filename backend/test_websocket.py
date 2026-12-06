@@ -17,8 +17,16 @@ def mock_dependencies():
     with patch('app.storage.incident_repository.IncidentRepository.save_incident') as mock_save:
         with patch('app.pipeline.incident_pipeline.IncidentPipeline.process_event') as mock_pipeline:
             with patch('app.storage.user_repository.UserRepository.get_user_by_id') as mock_get_user:
-                with patch('app.services.aws_sqs_consumer.sqs_consumer.start') as mock_sqs_start:
-                    # We don't want the actual background tasks running for unit tests
+                with patch('app.services.aws_sqs_consumer.sqs_consumer.start') as mock_sqs_start, \
+                     patch('app.services.aws_sqs_consumer.sqs_consumer.stop'), \
+                     patch('app.services.cloudtrail_s3_service.s3_ingestion_service.start'), \
+                     patch('app.services.cloudtrail_s3_service.s3_ingestion_service.stop'), \
+                     patch('app.services.gcp_logging_service.gcp_logging_collector.start'), \
+                     patch('app.services.gcp_logging_service.gcp_logging_collector.stop'), \
+                     patch('app.kafka.consumer.kafka_consumer.start'), \
+                     patch('app.kafka.consumer.kafka_consumer.stop'), \
+                     patch('app.services.opensearch_service.opensearch_service.ping', return_value=True):
+                    # We don't want the actual background collectors or Kafka/OpenSearch running for unit tests
                     mock_get_user.return_value = {"user_id": "test", "role": "ANALYST"}
                     yield {
                         'save_incident': mock_save,

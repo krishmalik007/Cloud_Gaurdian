@@ -13,6 +13,7 @@ from app.logger import logger
 from app.services.opensearch_service import opensearch_service
 from app.services.aws_sqs_consumer import sqs_consumer
 from app.services.cloudtrail_s3_service import s3_ingestion_service
+from app.services.gcp_logging_service import gcp_logging_collector
 from app.kafka.consumer import kafka_consumer
 from app.services.websocket_manager import ws_manager
 from app.auth.jwt_handler import verify_access_token
@@ -61,10 +62,14 @@ async def lifespan(app: FastAPI):
     else:
         logger.error("OpenSearch connection failed.")
 
-    # Start background consumers and services
+    # Start background consumers and services independently
     sqs_consumer.start()
     kafka_consumer.start()
     s3_ingestion_service.start()
+    try:
+        gcp_logging_collector.start()
+    except Exception as gcp_start_err:
+        logger.error(f"GCP collector startup failed (AWS services unaffected): {gcp_start_err}")
     logger.info("=" * 60)
     
     yield
@@ -74,6 +79,7 @@ async def lifespan(app: FastAPI):
     logger.info(f"{settings.APP_NAME} is shutting down...")
 
     # Stop background consumers gracefully
+    gcp_logging_collector.stop()
     s3_ingestion_service.stop()
     sqs_consumer.stop()
     kafka_consumer.stop()

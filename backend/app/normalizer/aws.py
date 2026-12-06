@@ -166,6 +166,16 @@ _AWS_EVENT_TYPE_RULES = [
 ]
 
 
+def _clean_optional_str(value) -> Optional[str]:
+    """Return a stripped non-placeholder string, or None when absent."""
+    if not isinstance(value, str):
+        return None
+    cleaned = value.strip()
+    if not cleaned or cleaned.lower() in {"none", "null", "unknown"}:
+        return None
+    return cleaned
+
+
 class AWSNormalizer(BaseNormalizer):
     """
     Normalizer for AWS logs such as:
@@ -357,11 +367,18 @@ class AWSNormalizer(BaseNormalizer):
         # Pre-parsed path: raw_log.eventSource / errorMessage / responseElements
         # Raw CloudTrail path: log.eventSource / errorMessage / responseElements
         # ------------------------------------------------------------------
+        raw_dict = raw if isinstance(raw, dict) else {}
+        detail_dict = raw_dict.get("detail") if isinstance(raw_dict.get("detail"), dict) else {}
+        if not detail_dict and isinstance(log.get("detail"), dict):
+            detail_dict = log.get("detail")
+
         event_source = ""
-        if isinstance(raw, dict):
-            event_source = raw.get("eventSource", "")
+        if raw_dict:
+            event_source = raw_dict.get("eventSource") or ""
         if not event_source:
-            event_source = log.get("eventSource", "")
+            event_source = log.get("eventSource") or detail_dict.get("eventSource") or ""
+
+        service_name = _clean_optional_str(log.get("service_name")) or _clean_optional_str(event_source)
 
         error_message = ""
         if isinstance(raw, dict):
@@ -521,6 +538,7 @@ class AWSNormalizer(BaseNormalizer):
 
         normalized_log = {
             "provider": "AWS",
+            "service_name": service_name,
             "username": username,
             "event_name": event_name,
             "event_type": event_type,

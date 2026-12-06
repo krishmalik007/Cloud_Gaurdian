@@ -78,10 +78,10 @@ class IncidentPipeline:
         if risk_result.get("score", 0) >= 40:
             return True
 
-        # 6. Routine AWS service activity (e.g. ResourceExplorer, EventBridge, read-only queries)
+        # 6. Routine cloud service activity (e.g. ResourceExplorer, EventBridge, read-only queries)
         if normalized_log.get("is_service_activity"):
             logger.info(
-                f"Event {normalized_log.get('event_id')} is routine AWS service activity "
+                f"Event {normalized_log.get('event_id')} is routine cloud service activity "
                 f"({normalized_log.get('service_context')}). Indexed as informational event."
             )
             return False
@@ -192,9 +192,16 @@ class IncidentPipeline:
                 raw_ts.isoformat() if isinstance(raw_ts, datetime) else str(raw_ts or incident.get("created_at"))
             )
             incident["event_time"] = normalized_log.get("event_time")
+            incident["ingestion_timestamp"] = normalized_log.get("ingestion_timestamp")
             incident["is_service_activity"] = normalized_log.get("is_service_activity", False)
             incident["is_operational_health"] = normalized_log.get("is_operational_health", False)
             incident["operational_issue"] = normalized_log.get("operational_issue", "")
+            incident["project_id"] = normalized_log.get("project_id")
+            incident["service_name"] = normalized_log.get("service_name")
+            incident["resource"] = normalized_log.get("resource")
+            incident["action_status"] = normalized_log.get("action_status")
+            incident["log_category"] = normalized_log.get("log_category")
+            incident["provider_severity"] = normalized_log.get("provider_severity")
 
             logger.info(f"Security Incident Created : {incident['incident_id']}")
             logger.info("Incident Processing Completed")
@@ -224,11 +231,18 @@ class IncidentPipeline:
                 "source_ip": normalized_log.get("source_ip", "Unknown"),
                 "timestamp": iso_ts or datetime.now(timezone.utc).isoformat(),
                 "event_time": normalized_log.get("event_time"),
+                "ingestion_timestamp": normalized_log.get("ingestion_timestamp"),
                 "is_service_activity": normalized_log.get("is_service_activity", False),
                 "service_context": normalized_log.get("service_context", ""),
                 "is_operational_health": normalized_log.get("is_operational_health", False),
                 "operational_issue": normalized_log.get("operational_issue", ""),
                 "is_read_only": normalized_log.get("is_read_only", False),
+                "project_id": normalized_log.get("project_id"),
+                "service_name": normalized_log.get("service_name"),
+                "resource": normalized_log.get("resource"),
+                "action_status": normalized_log.get("action_status"),
+                "log_category": normalized_log.get("log_category"),
+                "provider_severity": normalized_log.get("provider_severity"),
                 "alerts": alerts,
                 "threat_score": threat_result["threat_score"],
                 "threat_level": threat_result["threat_level"],
@@ -241,7 +255,8 @@ class IncidentPipeline:
                     "region": normalized_log.get("region", "Unknown"),
                     "source_ip": normalized_log.get("source_ip", "Unknown"),
                     "timestamp": iso_ts or str(normalized_log.get("event_time", "")),
-                    "event_id": str(event_id or "")
+                    "event_id": str(event_id or ""),
+                    "service_name": normalized_log.get("service_name"),
                 },
                 "raw_log": normalized_log.get("raw_log")
             }

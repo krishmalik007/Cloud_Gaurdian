@@ -62,6 +62,19 @@ class KafkaProducerService:
         except Exception as e:
             logger.error(f"Error sending log to Kafka: {e}")
 
+    def is_connected(self, timeout: float = 1.0) -> bool:
+        """Actively probe Kafka broker connectivity via lightweight metadata lookup."""
+        try:
+            metadata = self.producer.list_topics(timeout=timeout)
+            if metadata is None:
+                return False
+            brokers = getattr(metadata, "brokers", None)
+            if isinstance(brokers, dict):
+                return len(brokers) > 0
+            return brokers is not None
+        except Exception:
+            return False
+
     def flush(self):
         """
         Flush pending Kafka messages.

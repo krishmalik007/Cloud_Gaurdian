@@ -21,7 +21,7 @@ export default function IncidentFilters({ filters, onChange }) {
         >
           <option value="">All Providers</option>
           <option value="AWS">AWS</option>
-          <option value="Azure">Azure</option>
+          <option value="AZURE">Azure</option>
           <option value="GCP">GCP</option>
         </select>
       </div>
@@ -54,6 +54,17 @@ export default function IncidentFilters({ filters, onChange }) {
           <option value="RESOLVED">Resolved</option>
           <option value="CLOSED">Closed</option>
         </select>
+      </div>
+
+      {/* GCP Project ID Filter */}
+      <div className="flex flex-col gap-1 text-left">
+        <input
+          type="text"
+          placeholder="Project ID..."
+          value={filters.project_id || ''}
+          onChange={(e) => handleSelectChange('project_id', e)}
+          className="bg-surface border border-border-color rounded-lg px-3 py-1.5 text-xs text-text-primary placeholder:text-text-muted outline-none focus:border-primary-blue w-36"
+        />
       </div>
 
       {/* Sort By Filter */}

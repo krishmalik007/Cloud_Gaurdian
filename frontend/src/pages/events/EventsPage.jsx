@@ -14,6 +14,8 @@ export default function EventsPage() {
     risk_level: null,
     status: null,
     region: null,
+    project_id: null,
+    service_name: null,
     event_type: null,
     username: null,
     search: null,
@@ -45,7 +47,8 @@ export default function EventsPage() {
   const totalEvents = statsData?.total_events || searchResult?.total || 0;
   const informationalEvents = statsData?.informational_events || 0;
   const incidentEvents = statsData?.incident_events || 0;
-  const awsEvents = statsData?.providers?.find((p) => p.provider === 'AWS')?.count || 0;
+  const awsEvents = statsData?.providers?.find((p) => String(p.provider).toUpperCase() === 'AWS')?.count || 0;
+  const gcpEvents = statsData?.providers?.find((p) => String(p.provider).toUpperCase() === 'GCP')?.count || 0;
 
   return (
     <div className="flex flex-col gap-6 w-full animate-fade-in text-left">
@@ -55,7 +58,7 @@ export default function EventsPage() {
       />
 
       {/* Stats Summary Row */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 select-none">
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-4 select-none">
         <Card title="Total Telemetry" subtitle="All ingested events" className="!p-4 bg-surface/30 border-l-2 border-l-primary-blue">
           <span className="text-xl font-extrabold text-text-primary block mt-1">
             {loadingStats ? '...' : totalEvents.toLocaleString()}
@@ -64,6 +67,11 @@ export default function EventsPage() {
         <Card title="AWS CloudTrail" subtitle="S3 & SQS logs" className="!p-4 bg-surface/30 border-l-2 border-l-orange">
           <span className="text-xl font-extrabold text-orange block mt-1">
             {loadingStats ? '...' : awsEvents.toLocaleString()}
+          </span>
+        </Card>
+        <Card title="GCP Cloud Audit" subtitle="Cloud Logging API" className="!p-4 bg-surface/30 border-l-2 border-l-primary-blue">
+          <span className="text-xl font-extrabold text-primary-blue block mt-1">
+            {loadingStats ? '...' : gcpEvents.toLocaleString()}
           </span>
         </Card>
         <Card title="Informational" subtitle="Routine cloud activity" className="!p-4 bg-surface/30 border-l-2 border-l-green">

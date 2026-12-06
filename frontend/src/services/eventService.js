@@ -16,6 +16,8 @@ export const eventService = {
     if (filters.event_name) params.append('event_name', filters.event_name);
     if (filters.event_type) params.append('event_type', filters.event_type);
     if (filters.region) params.append('region', filters.region);
+    if (filters.project_id) params.append('project_id', filters.project_id);
+    if (filters.service_name) params.append('service_name', filters.service_name);
     if (filters.is_incident !== undefined && filters.is_incident !== null) {
       params.append('is_incident', filters.is_incident);
     }

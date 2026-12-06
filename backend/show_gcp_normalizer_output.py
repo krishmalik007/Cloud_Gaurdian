@@ -7,7 +7,7 @@ raw_log = {
     "timestamp": "2026-07-27T12:00:00Z",
     "protoPayload": {
         "authenticationInfo": {
-            "principalEmail": "krish@gmail.com"
+            "principalEmail": "analyst@example.com"
         },
         "methodName": "storage.objects.get"
     }

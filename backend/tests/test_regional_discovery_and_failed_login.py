@@ -20,20 +20,20 @@ from app.storage.incident_repository import IncidentRepository
 def test_extract_region_from_key():
     """Verify region extraction from various CloudTrail S3 key structures."""
     key_stockholm = (
-        "AWSLogs/195236889241/CloudTrail/eu-north-1/2026/10/20/"
-        "195236889241_CloudTrail_eu-north-1_20261020T0910Z_N5OxZBYhtsu7Meqd.json.gz"
+        "AWSLogs/111122223333/CloudTrail/eu-north-1/2026/10/20/"
+        "111122223333_CloudTrail_eu-north-1_20261020T0910Z_N5OxZBYhtsu7Meqd.json.gz"
     )
     assert CloudTrailS3IngestionService._extract_region_from_key(key_stockholm) == "eu-north-1"
 
     key_mumbai = (
-        "AWSLogs/195236889241/CloudTrail/ap-south-1/2026/10/20/"
-        "195236889241_CloudTrail_ap-south-1_20261020T0910Z_abcd1234efgh5678.json.gz"
+        "AWSLogs/111122223333/CloudTrail/ap-south-1/2026/10/20/"
+        "111122223333_CloudTrail_ap-south-1_20261020T0910Z_abcd1234efgh5678.json.gz"
     )
     assert CloudTrailS3IngestionService._extract_region_from_key(key_mumbai) == "ap-south-1"
 
     key_virginia = (
-        "AWSLogs/195236889241/CloudTrail/us-east-1/2026/10/20/"
-        "195236889241_CloudTrail_us-east-1_20261020T0910Z_xyz9876543210000.json.gz"
+        "AWSLogs/111122223333/CloudTrail/us-east-1/2026/10/20/"
+        "111122223333_CloudTrail_us-east-1_20261020T0910Z_xyz9876543210000.json.gz"
     )
     assert CloudTrailS3IngestionService._extract_region_from_key(key_virginia) == "us-east-1"
 
@@ -50,9 +50,9 @@ def test_discover_regions_via_common_prefixes():
     mock_paginator.paginate.return_value = [
         {
             "CommonPrefixes": [
-                {"Prefix": "AWSLogs/195236889241/CloudTrail/ap-south-1/"},
-                {"Prefix": "AWSLogs/195236889241/CloudTrail/eu-north-1/"},
-                {"Prefix": "AWSLogs/195236889241/CloudTrail/us-east-1/"},
+                {"Prefix": "AWSLogs/111122223333/CloudTrail/ap-south-1/"},
+                {"Prefix": "AWSLogs/111122223333/CloudTrail/eu-north-1/"},
+                {"Prefix": "AWSLogs/111122223333/CloudTrail/us-east-1/"},
             ]
         }
     ]
@@ -60,7 +60,7 @@ def test_discover_regions_via_common_prefixes():
     service = CloudTrailS3IngestionService(s3_client=mock_s3)
     regions = service.discover_regions(
         bucket="test-bucket",
-        prefix="AWSLogs/195236889241/CloudTrail/"
+        prefix="AWSLogs/111122223333/CloudTrail/"
     )
 
     assert "eu-north-1" in regions
@@ -76,12 +76,12 @@ def test_discover_objects_multi_region_preservation():
     mock_s3.get_paginator.return_value = mock_paginator
 
     stockholm_obj = {
-        "Key": "AWSLogs/195236889241/CloudTrail/eu-north-1/2026/10/20/log1.json.gz",
+        "Key": "AWSLogs/111122223333/CloudTrail/eu-north-1/2026/10/20/log1.json.gz",
         "LastModified": "2026-10-20T09:10:00Z",
         "ETag": '"etag-eu-1"'
     }
     mumbai_obj = {
-        "Key": "AWSLogs/195236889241/CloudTrail/ap-south-1/2026/10/20/log2.json.gz",
+        "Key": "AWSLogs/111122223333/CloudTrail/ap-south-1/2026/10/20/log2.json.gz",
         "LastModified": "2026-10-20T08:00:00Z",
         "ETag": '"etag-ap-1"'
     }
@@ -91,7 +91,7 @@ def test_discover_objects_multi_region_preservation():
     ]
 
     service = CloudTrailS3IngestionService(s3_client=mock_s3)
-    objects = service._discover_objects("test-bucket", "AWSLogs/195236889241/CloudTrail/")
+    objects = service._discover_objects("test-bucket", "AWSLogs/111122223333/CloudTrail/")
 
     assert len(objects) == 2
     # Mumbai obj modified earlier should be first after sort
@@ -110,7 +110,7 @@ def test_stockholm_console_login_failure_normalization():
         "userIdentity": {
             "type": "IAMUser",
             "principalId": "AIDAS25IGQKMUFW6CUV4C",
-            "accountId": "195236889241",
+            "accountId": "111122223333",
             "userName": "test-analyst-corr"
         },
         "eventTime": "2026-10-20T09:02:44Z",

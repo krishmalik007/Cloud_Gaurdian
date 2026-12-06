@@ -9,7 +9,7 @@ sample_log = {
     "region": "ap-south-1"
 }
 
-kafka_producer.send_log(sample_log)
-kafka_producer.flush()
-
-print("Sample log sent successfully.")
+if __name__ == "__main__":
+    kafka_producer.send_log(sample_log)
+    kafka_producer.flush()
+    print("Sample log sent successfully.")

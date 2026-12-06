@@ -53,7 +53,9 @@ def test_01_console_login_in_default_query_and_search_consistency():
     2. Searching for 'ConsoleLogin' (case-insensitive) returns the matching event.
     3. The default query does not unintentionally filter out ConsoleLogin or INFORMATIONAL events.
     """
-    repo = EventRepository()
+    mock_init_client = MagicMock()
+    mock_init_client.indices.exists.return_value = True
+    repo = EventRepository(opensearch_client=mock_init_client)
 
     # Synthetic event pool
     events_data = [
@@ -132,7 +134,9 @@ def test_02_pagination_deterministic_and_window_bounded():
     1. Pagination allows access to all matching records without omissions.
     2. Slicing with page and size is deterministic.
     """
-    repo = EventRepository()
+    mock_init_client = MagicMock()
+    mock_init_client.indices.exists.return_value = True
+    repo = EventRepository(opensearch_client=mock_init_client)
 
     # Generate 25 synthetic events
     all_events = [
@@ -223,7 +227,7 @@ def test_03_region_preservation_and_genuine_absence():
     # 4. S3 Key partition resolution
     rec_from_s3 = {
         "eventName": "DescribeInstances",
-        "s3_key": "AWSLogs/195236889241/CloudTrail/us-west-2/2026/10/25/test.json.gz",
+        "s3_key": "AWSLogs/111122223333/CloudTrail/us-west-2/2026/10/25/test.json.gz",
         "eventID": "evt-s3-01"
     }
     norm_s3 = aws_normalizer.normalize(rec_from_s3)
@@ -238,15 +242,15 @@ def test_03_region_preservation_and_genuine_absence():
     assert norm_no_reg["region"] is None
 
     # In event_repository save_event, None becomes "Unknown", NOT "ap-south-1"
-    repo = EventRepository()
     mock_client = MagicMock()
-    with patch.object(repo, "client", mock_client):
-        repo.save_event(norm_no_reg)
-        call_args = mock_client.index.call_args[1]
-        indexed_body = call_args["body"]
-        assert indexed_body["region"] == "Unknown"
-        assert indexed_body["region"] != "ap-south-1"
-        assert indexed_body["region"] != "us-east-1"
+    mock_client.indices.exists.return_value = True
+    repo = EventRepository(opensearch_client=mock_client)
+    repo.save_event(norm_no_reg)
+    call_args = mock_client.index.call_args[1]
+    indexed_body = call_args["body"]
+    assert indexed_body["region"] == "Unknown"
+    assert indexed_body["region"] != "ap-south-1"
+    assert indexed_body["region"] != "us-east-1"
 
 
 # ==============================================================================
@@ -260,7 +264,7 @@ def test_04_create_policy_version_medium_severity():
         "userIdentity": {
             "type": "IAMUser",
             "principalId": "AIDA12345678",
-            "arn": "arn:aws:iam::195236889241:user/dev-user",
+            "arn": "arn:aws:iam::111122223333:user/dev-user",
             "userName": "dev-user"
         },
         "eventTime": "2026-10-25T12:00:00Z",
@@ -268,7 +272,7 @@ def test_04_create_policy_version_medium_severity():
         "eventName": "CreatePolicyVersion",
         "awsRegion": "us-east-1",
         "requestParameters": {
-            "policyArn": "arn:aws:iam::195236889241:policy/TestPolicy",
+            "policyArn": "arn:aws:iam::111122223333:policy/TestPolicy",
             "setAsDefault": True
         },
         "readOnly": False,
@@ -326,9 +330,9 @@ def test_06_root_console_login_vs_routine_root_api():
         "eventVersion": "1.08",
         "userIdentity": {
             "type": "Root",
-            "principalId": "195236889241",
-            "arn": "arn:aws:iam::195236889241:root",
-            "accountId": "195236889241",
+            "principalId": "111122223333",
+            "arn": "arn:aws:iam::111122223333:root",
+            "accountId": "111122223333",
             "userName": "root"
         },
         "eventTime": "2026-10-25T12:05:00Z",
@@ -357,9 +361,9 @@ def test_06_root_console_login_vs_routine_root_api():
         "eventVersion": "1.08",
         "userIdentity": {
             "type": "Root",
-            "principalId": "195236889241",
-            "arn": "arn:aws:iam::195236889241:root",
-            "accountId": "195236889241",
+            "principalId": "111122223333",
+            "arn": "arn:aws:iam::111122223333:root",
+            "accountId": "111122223333",
             "userName": "root"
         },
         "eventTime": "2026-10-25T12:10:00Z",
@@ -388,7 +392,7 @@ def test_07_correlation_alerts_flow_into_incident_pipeline():
         "userIdentity": {
             "type": "IAMUser",
             "principalId": "AIDA12345678",
-            "arn": "arn:aws:iam::195236889241:user/attacker",
+            "arn": "arn:aws:iam::111122223333:user/attacker",
             "userName": "attacker"
         },
         "eventTime": "2026-10-25T12:15:00Z",
@@ -415,12 +419,18 @@ def test_07_correlation_alerts_flow_into_incident_pipeline():
 # 10. S3 Object Pagination and Checkpoint Handling
 # ==============================================================================
 
-def test_08_s3_checkpoint_and_deduplication():
+def test_08_s3_checkpoint_and_deduplication(tmp_path):
     """Verify that processed S3 files and events are tracked and not re-ingested."""
     import uuid
-    checkpoint_repo = S3CheckpointRepository()
+    mock_os = MagicMock()
+    mock_os.indices.exists.return_value = True
+    mock_os.get.side_effect = Exception("Not found")
+    checkpoint_repo = S3CheckpointRepository(
+        opensearch_client=mock_os,
+        disk_file=tmp_path / "s3_checkpoints.json",
+    )
     uid = uuid.uuid4().hex[:8]
-    test_key = f"AWSLogs/195236889241/CloudTrail/ap-south-1/2026/10/25/test_{uid}.json.gz"
+    test_key = f"AWSLogs/111122223333/CloudTrail/ap-south-1/2026/10/25/test_{uid}.json.gz"
     test_etag = f"etag-{uid}"
 
     # Initially not processed

@@ -15,8 +15,8 @@ def run_tc_norm_001():
         "userIdentity": {
             "type": "IAMUser",
             "principalId": "AIDAEXAMPLE567890123",
-            "arn": "arn:aws:iam::195236889241:user/security-analyst",
-            "accountId": "195236889241",
+            "arn": "arn:aws:iam::111122223333:user/security-analyst",
+            "accountId": "111122223333",
             "userName": "security-analyst"
         },
         "eventTime": "2026-10-08T07:45:00Z",
@@ -53,14 +53,14 @@ def run_tc_norm_001():
         "readOnly": False,
         "resources": [
             {
-                "accountId": "195236889241",
+                "accountId": "111122223333",
                 "type": "AWS::EC2::Instance",
-                "ARN": "arn:aws:ec2:ap-south-1:195236889241:instance/i-0123456789abcdef0"
+                "ARN": "arn:aws:ec2:ap-south-1:111122223333:instance/i-0123456789abcdef0"
             }
         ],
         "eventType": "AwsApiCall",
         "managementEvent": True,
-        "recipientAccountId": "195236889241",
+        "recipientAccountId": "111122223333",
         "eventCategory": "Management",
         "provider": "AWS"
     }

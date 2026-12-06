@@ -9,8 +9,19 @@ SENSITIVE_KEYS = {
     "authorization",
     "password",
     "clientsecret",
+    "client_secret",
     "access_token",
-    "refresh_token"
+    "accesstoken",
+    "refresh_token",
+    "refreshtoken",
+    "id_token",
+    "idtoken",
+    "privatekeydata",
+    "private_key_data",
+    "private_key",
+    "private_key_id",
+    "serviceaccountkey",
+    "service_account_key",
 }
 
 REDACTED_MARKER = "[REDACTED]"

@@ -40,8 +40,8 @@ def run_tc_kafka_005():
         "userIdentity": {
             "type": "IAMUser",
             "principalId": "AIDAEXAMPLETC005_1",
-            "arn": "arn:aws:iam::195236889241:user/tc-kafka-005-valid-1",
-            "accountId": "195236889241",
+            "arn": "arn:aws:iam::111122223333:user/tc-kafka-005-valid-1",
+            "accountId": "111122223333",
             "userName": "tc-kafka-005-valid-1"
         },
         "eventTime": datetime.now(timezone.utc).isoformat(),
@@ -57,7 +57,7 @@ def run_tc_kafka_005():
         "readOnly": True,
         "eventType": "AwsApiCall",
         "managementEvent": True,
-        "recipientAccountId": "195236889241",
+        "recipientAccountId": "111122223333",
         "eventCategory": "Management",
         "provider": "AWS"
     }
@@ -96,8 +96,8 @@ def run_tc_kafka_005():
         "userIdentity": {
             "type": "IAMUser",
             "principalId": "AIDAEXAMPLETC005_2",
-            "arn": "arn:aws:iam::195236889241:user/tc-kafka-005-valid-2",
-            "accountId": "195236889241",
+            "arn": "arn:aws:iam::111122223333:user/tc-kafka-005-valid-2",
+            "accountId": "111122223333",
             "userName": "tc-kafka-005-valid-2"
         },
         "eventTime": datetime.now(timezone.utc).isoformat(),
@@ -113,7 +113,7 @@ def run_tc_kafka_005():
         "readOnly": True,
         "eventType": "AwsApiCall",
         "managementEvent": True,
-        "recipientAccountId": "195236889241",
+        "recipientAccountId": "111122223333",
         "eventCategory": "Management",
         "provider": "AWS"
     }

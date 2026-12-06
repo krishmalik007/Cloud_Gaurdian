@@ -6,10 +6,112 @@ from typing import Any, Dict, Optional
 
 from app.logger import logger
 from app.storage.opensearch_client import client
+from app.storage.persistence_reliability import classify_opensearch_error
 from app.utils.redaction import redact_sensitive_data
 
 
 _USE_GLOBAL = object()
+
+
+_PROVIDER_CANONICAL = {"aws": "AWS", "gcp": "GCP", "azure": "AZURE"}
+
+
+def _compact_alerts_for_storage(alerts: Any) -> Any:
+    """
+    Compact nested `event` / `related_events` inside alerts before indexing into
+    OpenSearch so redundant nested `raw_log` copies do not trigger mapping
+    total_fields (1000) explosions while keeping all UI/forensic summary fields.
+    """
+    if not isinstance(alerts, list):
+        return alerts
+
+    def _summarize_evt(evt: Any) -> Any:
+        if not isinstance(evt, dict):
+            return evt
+        keep = (
+            "event_id",
+            "event_name",
+            "event_type",
+            "provider",
+            "project_id",
+            "service_name",
+            "resource",
+            "username",
+            "source_ip",
+            "region",
+            "timestamp",
+            "event_time",
+            "action_status",
+        )
+        return {k: evt.get(k) for k in keep if k in evt and evt.get(k) is not None}
+
+    compacted = []
+    for item in alerts:
+        if not isinstance(item, dict):
+            compacted.append(item)
+            continue
+        copy_item = dict(item)
+        if "event" in copy_item:
+            copy_item["event"] = _summarize_evt(copy_item["event"])
+        if isinstance(copy_item.get("related_events"), list):
+            copy_item["related_events"] = [_summarize_evt(e) for e in copy_item["related_events"][:20]]
+        compacted.append(copy_item)
+    return compacted
+
+
+def _canonical_provider(value: Optional[str]) -> Optional[str]:
+    if not value:
+        return None
+    stripped = value.strip()
+    return _PROVIDER_CANONICAL.get(stripped.lower(), stripped)
+
+
+def _clean_service_candidate(value: Any) -> Optional[str]:
+    if not isinstance(value, str):
+        return None
+    cleaned = value.strip()
+    if not cleaned or cleaned.lower() in {"none", "null", "unknown"}:
+        return None
+    return cleaned
+
+
+def _extract_service_name_from_doc(doc: Dict[str, Any]) -> Optional[str]:
+    """Resolve canonical cloud service name without fabricating missing values."""
+    if not isinstance(doc, dict):
+        return None
+    summary = doc.get("event_summary") if isinstance(doc.get("event_summary"), dict) else {}
+    raw = doc.get("raw_log") if isinstance(doc.get("raw_log"), dict) else {}
+    raw_detail = raw.get("detail") if isinstance(raw.get("detail"), dict) else {}
+    raw_proto = raw.get("protoPayload") if isinstance(raw.get("protoPayload"), dict) else {}
+    for candidate in (
+        doc.get("service_name"),
+        summary.get("service_name"),
+        raw.get("eventSource"),
+        raw_detail.get("eventSource"),
+        raw_proto.get("serviceName"),
+    ):
+        cleaned = _clean_service_candidate(candidate)
+        if cleaned:
+            return cleaned
+    return None
+
+
+def _merge_service_buckets(*bucket_lists: Any, limit: int = 10) -> list:
+    """Merge disjoint OpenSearch terms buckets cleanly without double-counting."""
+    counts: Dict[str, int] = {}
+    for buckets in bucket_lists:
+        if not isinstance(buckets, list):
+            continue
+        for bucket in buckets:
+            if not isinstance(bucket, dict):
+                continue
+            key = _clean_service_candidate(bucket.get("key"))
+            if key:
+                counts[key] = counts.get(key, 0) + int(bucket.get("doc_count", 0) or 0)
+    return [
+        {"service": svc, "count": cnt}
+        for svc, cnt in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[:limit]
+    ]
 
 
 class EventRepository:
@@ -56,6 +158,13 @@ class EventRepository:
                             "event_name": {"type": "text", "fields": {"keyword": {"type": "keyword"}}},
                             "event_type": {"type": "text", "fields": {"keyword": {"type": "keyword"}}},
                             "provider": {"type": "text", "fields": {"keyword": {"type": "keyword"}}},
+                            "project_id": {"type": "keyword"},
+                            "service_name": {"type": "text", "fields": {"keyword": {"type": "keyword"}}},
+                            "resource": {"type": "text", "fields": {"keyword": {"type": "keyword"}}},
+                            "log_name": {"type": "keyword"},
+                            "log_category": {"type": "keyword"},
+                            "action_status": {"type": "keyword"},
+                            "provider_severity": {"type": "keyword"},
                             "username": {"type": "text", "fields": {"keyword": {"type": "keyword"}}},
                             "region": {"type": "keyword"},
                             "source_ip": {"type": "keyword"},
@@ -68,8 +177,8 @@ class EventRepository:
                             "threat_score": {"type": "long"},
                             "threat_level": {"type": "keyword"},
                             "threat_tags": {"type": "keyword"},
-                            "alerts": {"type": "object"},
-                            "raw_log": {"type": "object"},
+                            "alerts": {"type": "object", "dynamic": False},
+                            "raw_log": {"type": "object", "dynamic": False},
                             "is_incident": {"type": "boolean"},
                             "incident_id": {"type": "keyword"},
                             "event_category": {"type": "keyword"},
@@ -79,6 +188,27 @@ class EventRepository:
                 }
                 self.client.indices.create(index=self.INDEX_NAME, body=mapping)
                 logger.info(f"Created OpenSearch index: {self.INDEX_NAME}")
+            else:
+                # Non-destructive additive mapping extension for existing AWS indices
+                try:
+                    self.client.indices.put_mapping(
+                        index=self.INDEX_NAME,
+                        body={
+                            "properties": {
+                                "project_id": {"type": "keyword"},
+                                "service_name": {"type": "text", "fields": {"keyword": {"type": "keyword"}}},
+                                "resource": {"type": "text", "fields": {"keyword": {"type": "keyword"}}},
+                                "log_name": {"type": "keyword"},
+                                "log_category": {"type": "keyword"},
+                                "action_status": {"type": "keyword"},
+                                "provider_severity": {"type": "keyword"},
+                                "alerts": {"type": "object", "dynamic": False},
+                                "raw_log": {"type": "object", "dynamic": False},
+                            }
+                        },
+                    )
+                except Exception as map_err:
+                    logger.debug(f"Non-destructive events mapping update skipped: {map_err}")
         except Exception as e:
             logger.warning(
                 f"OpenSearch index check/creation failed for events: {e}. "
@@ -112,6 +242,9 @@ class EventRepository:
         if "raw_log" in event_copy and event_copy["raw_log"]:
             event_copy["raw_log"] = redact_sensitive_data(event_copy["raw_log"])
 
+        if "alerts" in event_copy and event_copy["alerts"]:
+            event_copy["alerts"] = _compact_alerts_for_storage(event_copy["alerts"])
+
         if "ingested_at" not in event_copy:
             event_copy["ingested_at"] = datetime.now(timezone.utc).isoformat()
 
@@ -136,20 +269,33 @@ class EventRepository:
             )
 
         if not event_copy.get("source_ip") or event_copy.get("source_ip") == "None":
+            raw_proto = raw.get("protoPayload") if isinstance(raw.get("protoPayload"), dict) else {}
+            raw_req_meta = raw_proto.get("requestMetadata") if isinstance(raw_proto.get("requestMetadata"), dict) else {}
             event_copy["source_ip"] = (
                 summary.get("source_ip")
                 or raw.get("sourceIPAddress")
                 or raw.get("source_ip")
+                or raw_req_meta.get("callerIp")
                 or "-"
             )
 
         if not event_copy.get("event_name") or event_copy.get("event_name") == "None":
+            raw_proto = raw.get("protoPayload") if isinstance(raw.get("protoPayload"), dict) else {}
             event_copy["event_name"] = (
                 summary.get("event_name")
                 or raw.get("eventName")
                 or raw.get("event_name")
+                or raw_proto.get("methodName")
                 or "Unknown"
             )
+
+        if not event_copy.get("project_id") and summary.get("project_id"):
+            event_copy["project_id"] = summary.get("project_id")
+        resolved_service = _extract_service_name_from_doc(event_copy)
+        if not event_copy.get("service_name") and resolved_service:
+            event_copy["service_name"] = resolved_service
+        if not event_copy.get("resource") and summary.get("resource"):
+            event_copy["resource"] = summary.get("resource")
 
         if not event_copy.get("timestamp") or event_copy.get("timestamp") == "None":
             raw_ts = (
@@ -163,9 +309,6 @@ class EventRepository:
                 raw_ts.isoformat() if isinstance(raw_ts, datetime) else str(raw_ts or datetime.now(timezone.utc).isoformat())
             )
 
-        with self._lock:
-            self._local_cache[doc_id] = event_copy
-
         try:
             self.client.index(
                 index=self.INDEX_NAME,
@@ -174,7 +317,12 @@ class EventRepository:
                 refresh=True
             )
         except Exception as e:
-            logger.debug(f"Failed to index event {doc_id} to OpenSearch: {e}")
+            classified = classify_opensearch_error(e)
+            logger.error(f"Failed to index event {doc_id} to OpenSearch: {classified}")
+            raise classified from e
+
+        with self._lock:
+            self._local_cache[doc_id] = event_copy
 
         return event_copy
 
@@ -209,6 +357,8 @@ class EventRepository:
         event_name: Optional[str] = None,
         event_type: Optional[str] = None,
         region: Optional[str] = None,
+        project_id: Optional[str] = None,
+        service_name: Optional[str] = None,
         is_incident: Optional[bool] = None,
         search: Optional[str] = None,
         start_date: Optional[str] = None,
@@ -226,9 +376,29 @@ class EventRepository:
 
         if provider:
             if "," in provider:
-                must.append({"terms": {"provider.keyword": [p.strip() for p in provider.split(",") if p.strip()]}})
+                must.append({"terms": {"provider.keyword": [_canonical_provider(p) for p in provider.split(",") if p.strip()]}})
             else:
-                must.append({"term": {"provider.keyword": provider.strip()}})
+                must.append({"term": {"provider.keyword": _canonical_provider(provider)}})
+
+        if project_id:
+            must.append({"term": {"project_id": project_id.strip()}})
+
+        if service_name:
+            svc = service_name.strip()
+            must.append({
+                "bool": {
+                    "should": [
+                        {"term": {"service_name.keyword": svc}},
+                        {
+                            "bool": {
+                                "must": [{"term": {"raw_log.eventSource.keyword": svc}}],
+                                "must_not": [{"exists": {"field": "service_name.keyword"}}],
+                            }
+                        },
+                    ],
+                    "minimum_should_match": 1,
+                }
+            })
 
         if risk_level:
             if "," in risk_level:
@@ -275,6 +445,10 @@ class EventRepository:
                         "event_name.keyword^3",
                         "username^2",
                         "username.keyword^2",
+                        "service_name^2",
+                        "raw_log.eventSource",
+                        "resource",
+                        "project_id",
                         "source_ip",
                         "event_id",
                         "region",
@@ -354,7 +528,13 @@ class EventRepository:
                 all_cached = list(self._local_cache.values())
                 filtered = all_cached
                 if provider:
-                    filtered = [e for e in filtered if e.get("provider") == provider]
+                    allowed_providers = [_canonical_provider(p) for p in provider.split(",") if p.strip()]
+                    filtered = [e for e in filtered if _canonical_provider(e.get("provider")) in allowed_providers]
+                if project_id:
+                    filtered = [e for e in filtered if e.get("project_id") == project_id.strip()]
+                if service_name:
+                    target_svc = service_name.strip()
+                    filtered = [e for e in filtered if _extract_service_name_from_doc(e) == target_svc]
                 if risk_level:
                     allowed_risks = [r.strip().upper() for r in risk_level.split(",")]
                     filtered = [e for e in filtered if str(e.get("risk_level", "")).upper() in allowed_risks]
@@ -378,6 +558,9 @@ class EventRepository:
                         e for e in filtered
                         if s_lower in str(e.get("event_name", "")).lower()
                         or s_lower in str(e.get("username", "")).lower()
+                        or s_lower in str(e.get("service_name", "")).lower()
+                        or s_lower in str(e.get("resource", "")).lower()
+                        or s_lower in str(e.get("project_id", "")).lower()
                         or s_lower in str(e.get("source_ip", "")).lower()
                         or s_lower in str(e.get("event_id", "")).lower()
                     ]
@@ -400,18 +583,39 @@ class EventRepository:
             with self._lock:
                 return len(self._local_cache)
 
-    def get_event_stats(self) -> dict:
-        """Retrieve aggregated event distribution metrics."""
+    def get_event_stats(self, provider: Optional[str] = None) -> dict:
+        """Retrieve aggregated event distribution metrics (optionally filtered by provider)."""
+        query_clause = (
+            {"term": {"provider.keyword": _canonical_provider(provider)}}
+            if provider
+            else {"match_all": {}}
+        )
         try:
             response = self.client.search(
                 index=self.INDEX_NAME,
                 body={
                     "size": 0,
+                    "query": query_clause,
                     "aggs": {
                         "providers": {"terms": {"field": "provider.keyword"}},
                         "categories": {"terms": {"field": "status"}},
                         "is_incident": {"terms": {"field": "is_incident"}},
-                        "risk_levels": {"terms": {"field": "risk_level"}}
+                        "risk_levels": {"terms": {"field": "risk_level"}},
+                        "services": {"terms": {"field": "service_name.keyword", "size": 50}},
+                        "services_legacy_aws": {
+                            "filter": {
+                                "bool": {
+                                    "must": [{"exists": {"field": "raw_log.eventSource.keyword"}}],
+                                    "must_not": [{"exists": {"field": "service_name.keyword"}}],
+                                }
+                            },
+                            "aggs": {
+                                "services": {
+                                    "terms": {"field": "raw_log.eventSource.keyword", "size": 50}
+                                }
+                            },
+                        },
+                        "projects": {"terms": {"field": "project_id", "size": 10}},
                     }
                 }
             )
@@ -428,6 +632,17 @@ class EventRepository:
                 {"risk_level": b["key"], "count": b["doc_count"]}
                 for b in response.get("aggregations", {}).get("risk_levels", {}).get("buckets", [])
             ]
+            services = _merge_service_buckets(
+                response.get("aggregations", {}).get("services", {}).get("buckets", []),
+                response.get("aggregations", {})
+                .get("services_legacy_aws", {})
+                .get("services", {})
+                .get("buckets", []),
+            )
+            projects = [
+                {"project_id": b["key"], "count": b["doc_count"]}
+                for b in response.get("aggregations", {}).get("projects", {}).get("buckets", [])
+            ]
             incident_count = 0
             for b in response.get("aggregations", {}).get("is_incident", {}).get("buckets", []):
                 if b["key"] == 1 or b["key"] is True or str(b.get("key_as_string", "")).lower() == "true":
@@ -439,18 +654,36 @@ class EventRepository:
                 "informational_events": max(0, total - incident_count),
                 "providers": providers,
                 "statuses": statuses,
-                "risk_levels": risks
+                "risk_levels": risks,
+                "services": services,
+                "projects": projects,
             }
         except Exception as e:
             logger.debug(f"Failed to get event stats: {e}")
-            total = self.count_events()
+            with self._lock:
+                cached = list(self._local_cache.values())
+            if provider:
+                target_provider = _canonical_provider(provider)
+                cached = [doc for doc in cached if _canonical_provider(doc.get("provider")) == target_provider]
+            service_counts: dict[str, int] = {}
+            for doc in cached:
+                svc = _extract_service_name_from_doc(doc)
+                if svc:
+                    service_counts[svc] = service_counts.get(svc, 0) + 1
+            services = [
+                {"service": svc, "count": cnt}
+                for svc, cnt in sorted(service_counts.items(), key=lambda kv: (-kv[1], kv[0]))[:10]
+            ]
+            total = len(cached) if cached else self.count_events()
             return {
                 "total_events": total,
                 "incident_events": 0,
                 "informational_events": total,
                 "providers": [],
                 "statuses": [],
-                "risk_levels": []
+                "risk_levels": [],
+                "services": services,
+                "projects": [],
             }
 
     def get_all_events(self, limit: int = 100) -> list:

@@ -26,6 +26,8 @@ class EventService:
         event_name: Optional[str] = None,
         event_type: Optional[str] = None,
         region: Optional[str] = None,
+        project_id: Optional[str] = None,
+        service_name: Optional[str] = None,
         is_incident: Optional[bool] = None,
         search: Optional[str] = None,
         start_date: Optional[str] = None,
@@ -36,8 +38,8 @@ class EventService:
         sort_order: str = "desc"
     ) -> dict:
         logger.info(
-            f"Searching cloud events. Provider: {provider} | Status: {status} | "
-            f"Risk: {risk_level} | Type: {event_type} | Page: {page} | Size: {size}"
+            f"Searching cloud events. Provider: {provider} | Project: {project_id} | "
+            f"Status: {status} | Risk: {risk_level} | Type: {event_type} | Page: {page} | Size: {size}"
         )
         return event_repository.search_events(
             provider=provider,
@@ -47,6 +49,8 @@ class EventService:
             event_name=event_name,
             event_type=event_type,
             region=region,
+            project_id=project_id,
+            service_name=service_name,
             is_incident=is_incident,
             search=search,
             start_date=start_date,
@@ -57,9 +61,9 @@ class EventService:
             sort_order=sort_order
         )
 
-    def get_stats(self) -> dict:
-        logger.info("Fetching cloud event statistics.")
-        return event_repository.get_event_stats()
+    def get_stats(self, provider: Optional[str] = None) -> dict:
+        logger.info(f"Fetching cloud event statistics (provider={provider}).")
+        return event_repository.get_event_stats(provider=provider)
 
     def count_events(self) -> int:
         return event_repository.count_events()

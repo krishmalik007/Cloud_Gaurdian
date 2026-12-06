@@ -51,14 +51,14 @@ def _make_gzip(records: list) -> bytes:
 # Scenario 1: Previously processed S3 object is not ingested again during normal polling
 # ==============================================================================
 
-def test_01_previously_processed_s3_object_not_ingested_again():
+def test_01_previously_processed_s3_object_not_ingested_again(tmp_path):
     """Verify an S3 object marked as PROCESSED is skipped in subsequent polling cycles."""
     mock_os = MagicMock()
     mock_os.indices.exists.return_value = True
-    repo = S3CheckpointRepository(opensearch_client=mock_os)
+    repo = S3CheckpointRepository(opensearch_client=mock_os, disk_file=tmp_path / "s3_checkpoints.json")
     repo.clear_local_cache()
 
-    file_key = "AWSLogs/195236889241/CloudTrail/ap-south-1/2026/10/20/processed-file.json.gz"
+    file_key = "AWSLogs/111122223333/CloudTrail/ap-south-1/2026/10/20/processed-file.json.gz"
     etag = "etag-processed-001"
     repo.mark_file_processed(file_key, "test-bucket", etag=etag, records_count=5)
 
@@ -81,15 +81,15 @@ def test_01_previously_processed_s3_object_not_ingested_again():
 # Scenario 2: Newly delivered object is ingested successfully
 # ==============================================================================
 
-def test_02_newly_delivered_object_ingested_successfully():
+def test_02_newly_delivered_object_ingested_successfully(tmp_path):
     """Verify a newly delivered CloudTrail log file is detected, downloaded, and published."""
     mock_os = MagicMock()
     mock_os.indices.exists.return_value = True
     mock_os.get.side_effect = Exception("Not found")
-    repo = S3CheckpointRepository(opensearch_client=mock_os)
+    repo = S3CheckpointRepository(opensearch_client=mock_os, disk_file=tmp_path / "s3_checkpoints.json")
     repo.clear_local_cache()
 
-    file_key = "AWSLogs/195236889241/CloudTrail/ap-south-1/2026/10/20/new-file.json.gz"
+    file_key = "AWSLogs/111122223333/CloudTrail/ap-south-1/2026/10/20/new-file.json.gz"
     etag = "etag-new-002"
     record = {
         "eventVersion": "1.08",
@@ -134,7 +134,7 @@ def test_03_restarting_application_does_not_reset_persistent_checkpoints(tmp_pat
     mock_os1.indices.exists.return_value = True
     repo1 = S3CheckpointRepository(opensearch_client=mock_os1, disk_file=disk_file)
 
-    test_key = "AWSLogs/195236889241/CloudTrail/restart-test.json.gz"
+    test_key = "AWSLogs/111122223333/CloudTrail/restart-test.json.gz"
     test_etag = "etag-restart-abc"
     test_eid = "eid-restart-xyz"
 
@@ -154,15 +154,15 @@ def test_03_restarting_application_does_not_reset_persistent_checkpoints(tmp_pat
 # Scenario 4: Failed ingestion can be retried safely
 # ==============================================================================
 
-def test_04_failed_ingestion_can_be_retried_safely():
+def test_04_failed_ingestion_can_be_retried_safely(tmp_path):
     """Verify a failed file is not marked processed and is retried on subsequent polling cycle."""
     mock_os = MagicMock()
     mock_os.indices.exists.return_value = True
     mock_os.get.side_effect = Exception("Not found")
-    repo = S3CheckpointRepository(opensearch_client=mock_os)
+    repo = S3CheckpointRepository(opensearch_client=mock_os, disk_file=tmp_path / "s3_checkpoints.json")
     repo.clear_local_cache()
 
-    file_key = "AWSLogs/195236889241/CloudTrail/retry-test.json.gz"
+    file_key = "AWSLogs/111122223333/CloudTrail/retry-test.json.gz"
     record = {
         "eventVersion": "1.08",
         "eventName": "DescribeCanaries",
@@ -206,6 +206,8 @@ def test_05_repeated_delivery_of_same_event_id_does_not_create_duplicate_inciden
 
     inc_repo = IncidentRepository(opensearch_client=mock_os)
     inc_repo.clear_local_cache()
+    evt_repo = EventRepository(opensearch_client=mock_os)
+    evt_repo.clear_local_cache()
 
     raw_event = {
         "provider": "AWS",
@@ -235,7 +237,8 @@ def test_05_repeated_delivery_of_same_event_id_does_not_create_duplicate_inciden
         "threat_tags": [],
     }
 
-    with patch("app.services.log_processor.incident_repository", inc_repo), \
+    with patch("app.services.log_processor.event_repository", evt_repo), \
+         patch("app.services.log_processor.incident_repository", inc_repo), \
          patch("app.services.log_processor.ws_manager") as mock_ws, \
          patch("app.services.log_processor.incident_pipeline.process_event", return_value=mock_incident):
 
@@ -298,7 +301,7 @@ def test_07_zero_risk_informational_event_stored_without_incident():
         "userIdentity": {
             "type": "IAMUser",
             "userName": "security-analyst",
-            "arn": "arn:aws:iam::195236889241:user/security-analyst",
+            "arn": "arn:aws:iam::111122223333:user/security-analyst",
         },
         "eventTime": "2026-10-20T08:00:00Z",
         "eventSource": "synthetics.amazonaws.com",
@@ -310,11 +313,16 @@ def test_07_zero_risk_informational_event_stored_without_incident():
         "provider": "AWS",
     }
 
-    event_repository.clear_local_cache()
-    incident_repository.clear_local_cache()
+    mock_os = MagicMock()
+    mock_os.indices.exists.return_value = True
+    mock_os.get.side_effect = Exception("Not found")
+    iso_evt_repo = EventRepository(opensearch_client=mock_os)
+    iso_inc_repo = IncidentRepository(opensearch_client=mock_os)
 
-    with patch("app.services.log_processor.ws_manager") as mock_ws, \
-         patch("app.storage.incident_repository.client"):
+    with patch("app.services.log_processor.event_repository", iso_evt_repo), \
+         patch("app.services.log_processor.incident_repository", iso_inc_repo), \
+         patch("app.services.threat_service.threat_service.lookup", return_value=None), \
+         patch("app.services.log_processor.ws_manager") as mock_ws:
 
         result = log_processor.process_log(raw_event)
 
@@ -325,10 +333,10 @@ def test_07_zero_risk_informational_event_stored_without_incident():
         assert result["status"] == "INFORMATIONAL"
 
         # 2. Stored in OpenSearch events index
-        assert event_repository.is_event_stored("c5f11a4e-canary-007") is True
+        assert iso_evt_repo.is_event_stored("c5f11a4e-canary-007") is True
 
         # 3. No security incident created in incident repo
-        assert incident_repository.get_incident(result.get("incident_id")) is None
+        assert iso_inc_repo.get_incident(result.get("incident_id")) is None
 
         # 4. No WebSocket toast notification sent
         mock_ws.broadcast_sync.assert_not_called()
@@ -344,10 +352,10 @@ def test_08_legitimate_assume_role_not_treated_as_malicious():
         "eventVersion": "1.08",
         "userIdentity": {
             "type": "AssumedRole",
-            "arn": "arn:aws:sts::195236889241:assumed-role/AWSServiceRoleForResourceExplorer/ResourceExplorer",
+            "arn": "arn:aws:sts::111122223333:assumed-role/AWSServiceRoleForResourceExplorer/ResourceExplorer",
             "sessionContext": {
                 "sessionIssuer": {
-                    "arn": "arn:aws:iam::195236889241:role/aws-service-role/resource-explorer-2.amazonaws.com/AWSServiceRoleForResourceExplorer"
+                    "arn": "arn:aws:iam::111122223333:role/aws-service-role/resource-explorer-2.amazonaws.com/AWSServiceRoleForResourceExplorer"
                 }
             },
         },
@@ -420,7 +428,7 @@ def test_10_guardduty_subscription_error_visible_as_integration_health_without_s
         "userIdentity": {
             "type": "IAMUser",
             "userName": "security-service",
-            "arn": "arn:aws:iam::195236889241:user/security-service",
+            "arn": "arn:aws:iam::111122223333:user/security-service",
         },
         "eventTime": "2026-10-20T06:15:00Z",
         "eventSource": "guardduty.amazonaws.com",
