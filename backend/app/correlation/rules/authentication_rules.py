@@ -450,14 +450,23 @@ def check_service_account(recent_events, current_event):
 
 # ============================================================
 # RULE 8
-# MULTIPLE CLOUD PROVIDER LOGIN
+# MULTIPLE CLOUD PROVIDER LOGIN (VERIFIED IDENTITY LINKAGE ONLY)
 # ============================================================
 
 def check_multiple_provider_login(recent_events, current_event):
-
+    """
+    Correlate logins across multiple cloud providers ONLY when explicit
+    identity linkage evidence exists (e.g., shared `linked_identity_id` or
+    `federated_identity`). Unrelated AWS and GCP events sharing a generic
+    username or IP address are never merged across providers.
+    """
     alerts = []
 
     if current_event.get("event_type") != "LOGIN_SUCCESS":
+        return alerts
+
+    current_link = current_event.get("linked_identity_id") or current_event.get("federated_identity")
+    if not current_link:
         return alerts
 
     config = RULE_CONFIG["MULTIPLE_PROVIDER_LOGIN"]
@@ -473,6 +482,10 @@ def check_multiple_provider_login(recent_events, current_event):
         if event.get("event_type") != "LOGIN_SUCCESS":
             continue
 
+        event_link = event.get("linked_identity_id") or event.get("federated_identity")
+        if event_link != current_link:
+            continue
+
         event_time = _parse_event_timestamp(event)
 
         if event_time is None:
@@ -484,12 +497,12 @@ def check_multiple_provider_login(recent_events, current_event):
         provider = event.get("provider")
 
         if provider:
-            providers.add(provider)
+            providers.add(str(provider).upper())
 
     current_provider = current_event.get("provider")
 
     if current_provider:
-        providers.add(current_provider)
+        providers.add(str(current_provider).upper())
 
     if len(providers) >= config["threshold"]:
 
@@ -501,7 +514,7 @@ def check_multiple_provider_login(recent_events, current_event):
                 username=current_event.get("username"),
                 provider=current_provider,
                 description=(
-                    f"User authenticated from "
+                    f"Linked identity '{current_link}' authenticated across "
                     f"{len(providers)} cloud providers "
                     f"within {config['window_minutes']} minutes."
                 ),

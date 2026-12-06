@@ -1,11 +1,23 @@
 import threading
 
+from typing import Optional
 from app.logger import logger
 from app.storage.opensearch_client import client
+from app.storage.persistence_reliability import classify_opensearch_error
 from app.utils.redaction import redact_sensitive_data
+from app.storage.event_repository import _compact_alerts_for_storage
 
 
 _USE_GLOBAL = object()
+_INITIAL_OS_CLIENT = client
+_PROVIDER_CANONICAL = {"aws": "AWS", "gcp": "GCP", "azure": "AZURE"}
+
+
+def _canonical_provider(value: Optional[str]) -> Optional[str]:
+    if not value:
+        return None
+    stripped = value.strip()
+    return _PROVIDER_CANONICAL.get(stripped.lower(), stripped)
 
 
 class IncidentRepository:
@@ -22,6 +34,8 @@ class IncidentRepository:
     def client(self):
         if self._opensearch_client is not _USE_GLOBAL:
             return self._opensearch_client
+        if client is not _INITIAL_OS_CLIENT:
+            return client
         import app.storage.opensearch_client as os_mod
         return os_mod.client
 
@@ -46,11 +60,18 @@ class IncidentRepository:
                             "risk_level": {"type": "text", "fields": {"keyword": {"type": "keyword"}}},
                             "username": {"type": "text", "fields": {"keyword": {"type": "keyword"}}},
                             "provider": {"type": "text", "fields": {"keyword": {"type": "keyword"}}},
+                            "project_id": {"type": "keyword"},
+                            "service_name": {"type": "text", "fields": {"keyword": {"type": "keyword"}}},
+                            "resource": {"type": "text", "fields": {"keyword": {"type": "keyword"}}},
+                            "event_name": {"type": "text", "fields": {"keyword": {"type": "keyword"}}},
+                            "region": {"type": "keyword"},
+                            "source_ip": {"type": "keyword"},
+                            "action_status": {"type": "keyword"},
                             "created_at": {"type": "date"},
                             "updated_at": {"type": "date"},
-                            "alerts": {"type": "object"},
+                            "alerts": {"type": "object", "dynamic": False},
                             "event_summary": {"type": "object"},
-                            "raw_log": {"type": "object"},
+                            "raw_log": {"type": "object", "dynamic": False},
                             "notes": {"type": "object"},
                             "analyst_attention": {"type": "keyword"},
                             "xdr_assessment": {"type": "text"}
@@ -59,6 +80,25 @@ class IncidentRepository:
                 }
                 self.client.indices.create(index=self.INDEX_NAME, body=mapping)
                 logger.info(f"Created OpenSearch index: {self.INDEX_NAME}")
+            else:
+                try:
+                    self.client.indices.put_mapping(
+                        index=self.INDEX_NAME,
+                        body={
+                            "properties": {
+                                "project_id": {"type": "keyword"},
+                                "service_name": {"type": "text", "fields": {"keyword": {"type": "keyword"}}},
+                                "resource": {"type": "text", "fields": {"keyword": {"type": "keyword"}}},
+                                "action_status": {"type": "keyword"},
+                                "log_category": {"type": "keyword"},
+                                "provider_severity": {"type": "keyword"},
+                                "alerts": {"type": "object", "dynamic": False},
+                                "raw_log": {"type": "object", "dynamic": False},
+                            }
+                        },
+                    )
+                except Exception as map_err:
+                    logger.debug(f"Non-destructive incidents mapping update skipped: {map_err}")
         except Exception as e:
             logger.debug(f"OpenSearch index check failed in IncidentRepository: {e}")
 
@@ -66,6 +106,9 @@ class IncidentRepository:
         # Defense in depth: Ensure any raw logs are fully redacted before storage
         if "raw_log" in incident:
             incident["raw_log"] = redact_sensitive_data(incident["raw_log"])
+
+        if "alerts" in incident and incident["alerts"]:
+            incident["alerts"] = _compact_alerts_for_storage(incident["alerts"])
 
         summary = incident.get("event_summary") if isinstance(incident.get("event_summary"), dict) else {}
         raw = incident.get("raw_log") if isinstance(incident.get("raw_log"), dict) else {}
@@ -79,30 +122,56 @@ class IncidentRepository:
             )
 
         if not incident.get("source_ip") or incident.get("source_ip") == "None":
+            raw_proto = raw.get("protoPayload") if isinstance(raw.get("protoPayload"), dict) else {}
+            raw_req_meta = raw_proto.get("requestMetadata") if isinstance(raw_proto.get("requestMetadata"), dict) else {}
             incident["source_ip"] = (
                 summary.get("source_ip")
                 or raw.get("sourceIPAddress")
                 or raw.get("source_ip")
+                or raw_req_meta.get("callerIp")
                 or "-"
             )
 
         if not incident.get("event_name") or incident.get("event_name") == "None":
+            raw_proto = raw.get("protoPayload") if isinstance(raw.get("protoPayload"), dict) else {}
             incident["event_name"] = (
                 summary.get("event_name")
                 or raw.get("eventName")
                 or raw.get("event_name")
+                or raw_proto.get("methodName")
                 or "Unknown"
             )
 
+        if not incident.get("project_id") and summary.get("project_id"):
+            incident["project_id"] = summary.get("project_id")
+        if not incident.get("service_name"):
+            raw_proto = raw.get("protoPayload") if isinstance(raw.get("protoPayload"), dict) else {}
+            raw_detail = raw.get("detail") if isinstance(raw.get("detail"), dict) else {}
+            svc_candidate = (
+                summary.get("service_name")
+                or raw.get("eventSource")
+                or raw_detail.get("eventSource")
+                or raw_proto.get("serviceName")
+            )
+            if isinstance(svc_candidate, str) and svc_candidate.strip() and svc_candidate.strip().lower() not in {"none", "null", "unknown"}:
+                incident["service_name"] = svc_candidate.strip()
+        if not incident.get("resource") and summary.get("resource"):
+            incident["resource"] = summary.get("resource")
+
+        try:
+            self.client.index(
+                index=self.INDEX_NAME,
+                id=incident["incident_id"],
+                body=incident,
+                refresh=True
+            )
+        except Exception as e:
+            classified = classify_opensearch_error(e)
+            logger.error(f"Failed to index incident {incident.get('incident_id')} to OpenSearch: {classified}")
+            raise classified from e
+
         with self._lock:
             self._local_cache[incident["incident_id"]] = incident
-
-        self.client.index(
-            index=self.INDEX_NAME,
-            id=incident["incident_id"],
-            body=incident,
-            refresh=True
-        )
 
         return incident
 
@@ -178,12 +247,18 @@ class IncidentRepository:
     # Dashboard APIs
     # --------------------------------------------------------
 
-    def get_dashboard_summary(self):
-
-        response = client.search(
+    def get_dashboard_summary(self, provider: Optional[str] = None):
+        canon_provider = _canonical_provider(provider)
+        query_clause = (
+            {"term": {"provider.keyword": canon_provider}}
+            if canon_provider
+            else {"match_all": {}}
+        )
+        response = self.client.search(
             index=self.INDEX_NAME,
             body={
                 "size": 0,
+                "query": query_clause,
                 "aggs": {
                     "status": {
                         "terms": {
@@ -193,6 +268,11 @@ class IncidentRepository:
                     "risk": {
                         "terms": {
                             "field": "risk_level.keyword"
+                        }
+                    },
+                    "providers": {
+                        "terms": {
+                            "field": "provider.keyword"
                         }
                     }
                 }
@@ -213,29 +293,55 @@ class IncidentRepository:
             elif bucket["key"] == "RESOLVED":
                 resolved_count = bucket["doc_count"]
 
-        high = medium = low = 0
+        critical = high = medium = low = 0
 
         for bucket in response["aggregations"]["risk"]["buckets"]:
-            if bucket["key"] == "HIGH":
+            if bucket["key"] == "CRITICAL":
+                critical = bucket["doc_count"]
+            elif bucket["key"] == "HIGH":
                 high = bucket["doc_count"]
             elif bucket["key"] == "MEDIUM":
                 medium = bucket["doc_count"]
             elif bucket["key"] == "LOW":
                 low = bucket["doc_count"]
 
+        aws_incidents = 0
+        gcp_incidents = 0
+        for bucket in response.get("aggregations", {}).get("providers", {}).get("buckets", []):
+            pkey = str(bucket.get("key", "")).upper()
+            if pkey == "AWS":
+                aws_incidents = bucket["doc_count"]
+            elif pkey == "GCP":
+                gcp_incidents = bucket["doc_count"]
+
         total_events = 0
+        aws_events = 0
+        gcp_events = 0
         try:
             from app.storage.event_repository import event_repository
-            total_events = event_repository.count_events()
+            evt_stats = event_repository.get_event_stats(provider=canon_provider)
+            total_events = evt_stats.get("total_events", 0)
+            for p_entry in evt_stats.get("providers", []):
+                pkey = str(p_entry.get("provider", "")).upper()
+                if pkey == "AWS":
+                    aws_events = p_entry.get("count", 0)
+                elif pkey == "GCP":
+                    gcp_events = p_entry.get("count", 0)
         except Exception:
             pass
 
         return {
             "total_incidents": total,
             "total_events": total_events,
+            "aws_events": aws_events,
+            "gcp_events": gcp_events,
+            "unclassified_events": max(0, total_events - aws_events - gcp_events) if not canon_provider else 0,
+            "aws_incidents": aws_incidents,
+            "gcp_incidents": gcp_incidents,
             "open_incidents": open_count,
             "investigating_incidents": investigating_count,
             "resolved_incidents": resolved_count,
+            "critical_risk": critical,
             "high_risk": high,
             "medium_risk": medium,
             "low_risk": low
@@ -243,7 +349,7 @@ class IncidentRepository:
 
     def get_provider_stats(self):
 
-        response = client.search(
+        response = self.client.search(
             index=self.INDEX_NAME,
             body={
                 "size": 0,
@@ -267,12 +373,18 @@ class IncidentRepository:
 
         return providers
 
-    def get_risk_distribution(self):
-
-        response = client.search(
+    def get_risk_distribution(self, provider: Optional[str] = None):
+        canon_provider = _canonical_provider(provider)
+        query_clause = (
+            {"term": {"provider.keyword": canon_provider}}
+            if canon_provider
+            else {"match_all": {}}
+        )
+        response = self.client.search(
             index=self.INDEX_NAME,
             body={
                 "size": 0,
+                "query": query_clause,
                 "aggs": {
                     "risk": {
                         "terms": {
@@ -293,12 +405,18 @@ class IncidentRepository:
 
         return risks
 
-    def get_recent_incidents(self, limit: int = 10):
-
-        response = client.search(
+    def get_recent_incidents(self, limit: int = 10, provider: Optional[str] = None):
+        canon_provider = _canonical_provider(provider)
+        query_clause = (
+            {"term": {"provider.keyword": canon_provider}}
+            if canon_provider
+            else {"match_all": {}}
+        )
+        response = self.client.search(
             index=self.INDEX_NAME,
             body={
                 "size": limit,
+                "query": query_clause,
                 "sort": [
                     {
                         "created_at": {
@@ -316,6 +434,37 @@ class IncidentRepository:
 
         return incidents
 
+    def get_threat_categories(self, provider: Optional[str] = None, limit: int = 10):
+        """Return top alert_type counts across incidents (optionally filtered by provider)."""
+        canon_provider = _canonical_provider(provider)
+        query_clause = (
+            {"term": {"provider.keyword": canon_provider}}
+            if canon_provider
+            else {"match_all": {}}
+        )
+        try:
+            response = self.client.search(
+                index=self.INDEX_NAME,
+                body={
+                    "size": 100,
+                    "query": query_clause,
+                    "sort": [{"created_at": {"order": "desc"}}],
+                },
+            )
+            counts = {}
+            for hit in response.get("hits", {}).get("hits", []):
+                src = hit.get("_source", {})
+                for alert in src.get("alerts") or []:
+                    if isinstance(alert, dict):
+                        atype = alert.get("alert_type") or alert.get("rule_name")
+                        if atype:
+                            counts[atype] = counts.get(atype, 0) + 1
+            sorted_items = sorted(counts.items(), key=lambda x: x[1], reverse=True)[:limit]
+            return [{"category": k, "count": v} for k, v in sorted_items]
+        except Exception as e:
+            logger.debug(f"Failed to compute threat categories: {e}")
+            return []
+
     # --------------------------------------------------------
     # Search API
     # --------------------------------------------------------
@@ -326,6 +475,7 @@ class IncidentRepository:
         risk_level=None,
         status=None,
         username=None,
+        project_id=None,
         page=1,
         size=10,
         sort_by="created_at",
@@ -335,9 +485,28 @@ class IncidentRepository:
         must = []
 
         if provider:
+            if "," in provider:
+                must.append({
+                    "terms": {
+                        "provider.keyword": [_canonical_provider(p) for p in provider.split(",") if p.strip()]
+                    }
+                })
+            else:
+                must.append({
+                    "term": {
+                        "provider.keyword": _canonical_provider(provider)
+                    }
+                })
+
+        if project_id:
+            clean_pid = project_id.strip()
             must.append({
-                "term": {
-                    "provider.keyword": provider
+                "bool": {
+                    "should": [
+                        {"term": {"project_id.keyword": clean_pid}},
+                        {"term": {"project_id": clean_pid}},
+                    ],
+                    "minimum_should_match": 1,
                 }
             })
 
@@ -423,7 +592,10 @@ class IncidentRepository:
                 all_cached = list(self._local_cache.values())
                 filtered = all_cached
                 if provider:
-                    filtered = [i for i in filtered if i.get("provider") == provider]
+                    allowed_providers = [_canonical_provider(p) for p in provider.split(",") if p.strip()]
+                    filtered = [i for i in filtered if _canonical_provider(i.get("provider")) in allowed_providers]
+                if project_id:
+                    filtered = [i for i in filtered if i.get("project_id") == project_id.strip()]
                 if risk_level:
                     allowed_risks = [r.strip().upper() for r in risk_level.split(",")]
                     filtered = [i for i in filtered if str(i.get("risk_level", "")).upper() in allowed_risks]

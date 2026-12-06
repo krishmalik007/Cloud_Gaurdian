@@ -71,6 +71,13 @@ class AWSSQSConsumer:
 
         # Check configuration at construction time so warnings appear early,
         # but do NOT open any network connections here.
+        if not getattr(settings, "AWS_SQS_ENABLED", True):
+            logger.info(
+                "AWS SQS ingestion is disabled by configuration (AWS_SQS_ENABLED=False)."
+            )
+            self._configured = False
+            return
+
         if not settings.AWS_SQS_QUEUE_URL:
             logger.warning(
                 "AWS_SQS_QUEUE_URL is not configured. "
@@ -106,6 +113,10 @@ class AWSSQSConsumer:
         Called once from FastAPI startup_event().  Safe to call more than
         once — if the thread is already running it will not be duplicated.
         """
+        if not getattr(settings, "AWS_SQS_ENABLED", True):
+            logger.info("AWSSQSConsumer is disabled (AWS_SQS_ENABLED=False). Skipping start.")
+            return
+
         if not self._configured:
             logger.warning(
                 "AWSSQSConsumer is not configured. Skipping start."

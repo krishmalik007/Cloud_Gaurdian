@@ -1,7 +1,7 @@
 from typing import Optional
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from functools import lru_cache
 
 
@@ -66,6 +66,7 @@ class Settings(BaseSettings):
     LOG_FILE: str = Field(default="app.log", description="File path for rotating file logs")
 
     # AWS SQS Config (for real-time cloud log ingestion)
+    AWS_SQS_ENABLED: bool = Field(default=True, description="Enable AWS SQS CloudTrail ingestion when queue URL and credentials are configured")
     AWS_ACCESS_KEY_ID: Optional[str] = Field(default=None, description="AWS IAM access key ID for SQS access")
     AWS_SECRET_ACCESS_KEY: Optional[str] = Field(default=None, description="AWS IAM secret access key for SQS access")
     AWS_REGION: str = Field(default="ap-south-1", description="AWS region where the SQS queue is hosted")
@@ -73,9 +74,9 @@ class Settings(BaseSettings):
 
     # AWS CloudTrail S3 Ingestion Config (for multi-region batch ingestion)
     CLOUDTRAIL_S3_INGESTION_ENABLED: bool = Field(default=False, description="Enable periodic S3 CloudTrail log ingestion")
-    CLOUDTRAIL_S3_BUCKET: Optional[str] = Field(default="aws-cloudtrail-logs-195236889241-96382ad3", description="Central S3 bucket containing CloudTrail logs")
-    CLOUDTRAIL_S3_PREFIX: str = Field(default="AWSLogs/195236889241/CloudTrail/", description="S3 prefix for CloudTrail logs")
-    CLOUDTRAIL_S3_SCAN_INTERVAL_SECONDS: int = Field(default=1, description="Interval in seconds between S3 scans (default 1s)")
+    CLOUDTRAIL_S3_BUCKET: Optional[str] = Field(default=None, description="Central S3 bucket containing CloudTrail logs")
+    CLOUDTRAIL_S3_PREFIX: str = Field(default="AWSLogs/", description="S3 prefix for CloudTrail logs (e.g. AWSLogs/<account-id>/CloudTrail/)")
+    CLOUDTRAIL_S3_SCAN_INTERVAL_SECONDS: int = Field(default=30, description="Interval in seconds between S3 scans (recommended 30s for local demos)")
     CLOUDTRAIL_S3_REGION: str = Field(default="ap-south-1", description="AWS Region of the S3 bucket")
     CLOUDTRAIL_S3_MAX_FILES_PER_SCAN: int = Field(default=100, description="Maximum number of new log files to process per scan")
     CLOUDTRAIL_S3_BACKFILL_ENABLED: bool = Field(default=False, description="Enable historical log backfill across all past dates")
@@ -85,6 +86,47 @@ class Settings(BaseSettings):
     CLOUDTRAIL_S3_ACCESS_KEY_ID: Optional[str] = Field(default=None, description="Optional dedicated AWS IAM access key for S3 ingestion")
     CLOUDTRAIL_S3_SECRET_ACCESS_KEY: Optional[str] = Field(default=None, description="Optional dedicated AWS IAM secret access key for S3 ingestion")
     CLOUDTRAIL_S3_REGIONS: Optional[str] = Field(default=None, description="Optional comma-separated list of AWS regions to discover/ingest (e.g. 'ap-south-1,eu-north-1'). If unset, discovers all regions under prefix.")
+
+    # Google Cloud Platform (GCP) Cloud Audit Log Ingestion Config
+    GCP_ENABLED: bool = Field(default=False, description="Enable Google Cloud Platform Cloud Logging audit ingestion")
+    GCP_PROJECT_ID: Optional[str] = Field(default=None, description="GCP Project ID to collect Cloud Audit Logs from")
+    GCP_POLL_INTERVAL_SECONDS: int = Field(default=30, ge=5, le=3600, description="Interval in seconds between GCP Cloud Logging polls")
+    GCP_INITIAL_LOOKBACK_MINUTES: int = Field(default=5, ge=1, le=10080, description="Initial lookback window in minutes when no GCP checkpoint exists")
+    GCP_LOOKBACK_OVERLAP_SECONDS: int = Field(default=60, ge=0, le=600, description="Bounded timestamp overlap window in seconds for delayed log arrival")
+    GCP_PAGE_SIZE: int = Field(default=100, ge=1, le=1000, description="Maximum number of log entries fetched per Cloud Logging API page")
+    GCP_MAX_RETRIES: int = Field(default=5, ge=0, le=20, description="Maximum retries on transient GCP API or network errors")
+    GCP_RETRY_BACKOFF_SECONDS: float = Field(default=2.0, ge=0.5, le=60.0, description="Base delay in seconds for exponential retry backoff with jitter")
+    GCP_REQUEST_TIMEOUT_SECONDS: int = Field(default=30, ge=5, le=300, description="Request timeout in seconds for Cloud Logging API calls")
+    GCP_COLLECT_ADMIN_ACTIVITY: bool = Field(default=True, description="Collect GCP Admin Activity audit logs (cloudaudit.googleapis.com/activity)")
+    GCP_COLLECT_SYSTEM_EVENT: bool = Field(default=True, description="Collect GCP System Event audit logs (cloudaudit.googleapis.com/system_event)")
+    GCP_COLLECT_POLICY_DENIED: bool = Field(default=True, description="Collect GCP Policy Denied audit logs (cloudaudit.googleapis.com/policy)")
+    GCP_COLLECT_DATA_ACCESS: bool = Field(default=False, description="Collect GCP Data Access audit logs (disabled by default due to volume/cost)")
+
+    @model_validator(mode="after")
+    def validate_gcp_configuration(self) -> "Settings":
+        """Validate GCP settings only when GCP_ENABLED is True so AWS-only mode stays unaffected."""
+        if not self.GCP_ENABLED:
+            return self
+
+        project_id = (self.GCP_PROJECT_ID or "").strip()
+        if not project_id or any(ch.isspace() for ch in project_id):
+            raise ValueError(
+                "GCP_PROJECT_ID must be a non-empty valid Google Cloud project ID when GCP_ENABLED=True."
+            )
+        self.GCP_PROJECT_ID = project_id
+
+        if not any([
+            self.GCP_COLLECT_ADMIN_ACTIVITY,
+            self.GCP_COLLECT_SYSTEM_EVENT,
+            self.GCP_COLLECT_POLICY_DENIED,
+            self.GCP_COLLECT_DATA_ACCESS,
+        ]):
+            raise ValueError(
+                "At least one GCP audit log category (GCP_COLLECT_ADMIN_ACTIVITY, "
+                "GCP_COLLECT_SYSTEM_EVENT, GCP_COLLECT_POLICY_DENIED, or GCP_COLLECT_DATA_ACCESS) "
+                "must be enabled when GCP_ENABLED=True."
+            )
+        return self
 
     # Instruct Pydantic to read from the .env file in the same directory (backend/.env)
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")

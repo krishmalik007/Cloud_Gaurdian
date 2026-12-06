@@ -43,9 +43,14 @@ export default function EventsTable({
               </span>
             )}
           </div>
-          <span className="font-mono text-[10px] text-text-muted truncate max-w-[200px]">
-            {item.event_id}
+          <span className="font-mono text-[10px] text-text-muted truncate max-w-[220px]">
+            {item.service_name ? `${item.service_name}` : item.event_id}
           </span>
+          {item.resource && (
+            <span className="font-mono text-[10px] text-text-muted/80 truncate max-w-[220px]" title={item.resource}>
+              {item.resource}
+            </span>
+          )}
         </div>
       ),
     },
@@ -68,12 +73,19 @@ export default function EventsTable({
       ),
     },
     {
-      header: 'Region',
+      header: 'Region / Project',
       accessor: 'region',
       render: (item) => (
-        <span className="font-mono text-xs text-text-muted">
-          {item.region || item.event_summary?.region || 'Unknown'}
-        </span>
+        <div className="flex flex-col">
+          <span className="font-mono text-xs text-text-muted">
+            {item.region || item.event_summary?.region || 'Unknown'}
+          </span>
+          {item.project_id && (
+            <span className="font-mono text-[10px] text-primary-blue truncate max-w-[160px]" title={item.project_id}>
+              {item.project_id}
+            </span>
+          )}
+        </div>
       ),
     },
     {

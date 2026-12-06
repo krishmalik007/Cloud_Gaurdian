@@ -67,8 +67,8 @@ def run_tc_kafka_003():
         "userIdentity": {
             "type": "IAMUser",
             "principalId": "AIDAEXAMPLETC003",
-            "arn": "arn:aws:iam::195236889241:user/tc-kafka-003-recovery-user",
-            "accountId": "195236889241",
+            "arn": "arn:aws:iam::111122223333:user/tc-kafka-003-recovery-user",
+            "accountId": "111122223333",
             "userName": "tc-kafka-003-recovery-user"
         },
         "eventTime": datetime.now(timezone.utc).isoformat(),
@@ -84,7 +84,7 @@ def run_tc_kafka_003():
         "readOnly": True,
         "eventType": "AwsApiCall",
         "managementEvent": True,
-        "recipientAccountId": "195236889241",
+        "recipientAccountId": "111122223333",
         "eventCategory": "Management",
         "provider": "AWS"
     }

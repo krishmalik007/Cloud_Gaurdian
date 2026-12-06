@@ -22,12 +22,18 @@ class AlertEngine:
         incident_id = self._generate_incident_id(stable_id, event_time)
         
         # 1. Event Summary
+        raw_ts = event.get("timestamp") or event.get("event_time")
+        iso_ts = raw_ts.isoformat() if isinstance(raw_ts, datetime) else str(raw_ts or "")
         event_summary = {
             "event_name": event.get("event_name", "Unknown"),
             "region": event.get("region", "Unknown"),
             "source_ip": event.get("source_ip", "Unknown"),
-            "timestamp": str(event.get("timestamp", "")),
-            "event_id": str(stable_id) if stable_id else ""
+            "timestamp": iso_ts,
+            "event_id": str(stable_id) if stable_id else "",
+            "service_name": event.get("service_name"),
+            "resource": event.get("resource"),
+            "project_id": event.get("project_id"),
+            "action_status": event.get("action_status"),
         }
         
         # 2. XDR Intelligence

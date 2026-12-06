@@ -191,6 +191,71 @@ RULE_CONFIG = {
         "severity": "CRITICAL",
         "threshold": 4,
         "window_minutes": 10
+    },
+
+    # ============================================================
+    # GCP SECURITY DETECTION & CORRELATION RULES
+    # ============================================================
+    "GCP_IAM_PRIVILEGE_ESCALATION": {
+        "severity": "CRITICAL"
+    },
+    "GCP_SENSITIVE_ROLE_ASSIGNMENT": {
+        "severity": "MEDIUM"
+    },
+    "GCP_IAM_POLICY_CHANGED": {
+        "severity": "MEDIUM"
+    },
+    "GCP_PUBLIC_IAM_ACCESS": {
+        "severity": "CRITICAL"
+    },
+    "GCP_PUBLIC_STORAGE_EXPOSURE": {
+        "severity": "CRITICAL"
+    },
+    "GCP_SERVICE_ACCOUNT_KEY_CREATED": {
+        "severity": "HIGH"
+    },
+    "GCP_SERVICE_ACCOUNT_KEY_DELETED": {
+        "severity": "MEDIUM"
+    },
+    "GCP_SERVICE_ACCOUNT_IMPERSONATION": {
+        "severity": "HIGH"
+    },
+    "GCP_AUDIT_LOGGING_TAMPERED": {
+        "severity": "CRITICAL"
+    },
+    "GCP_FIREWALL_OPEN_TO_INTERNET": {
+        "severity": "HIGH"
+    },
+    "GCP_SECRET_MANAGER_IAM_CHANGE": {
+        "severity": "HIGH"
+    },
+    "GCP_SECURITY_API_DISABLED": {
+        "severity": "HIGH"
+    },
+    "GCP_SENSITIVE_RESOURCE_DELETED": {
+        "severity": "HIGH"
+    },
+    "GCP_REPEATED_PERMISSION_DENIED": {
+        "threshold": 5,
+        "window_minutes": 5,
+        "severity": "HIGH"
+    },
+    "GCP_SA_CREATED_THEN_KEY_CREATED": {
+        "window_minutes": 10,
+        "severity": "CRITICAL"
+    },
+    "GCP_PRIV_OR_IAM_THEN_SENSITIVE_ACTIVITY": {
+        "window_minutes": 10,
+        "severity": "CRITICAL"
+    },
+    "GCP_LOGGING_CHANGE_THEN_SENSITIVE_OP": {
+        "window_minutes": 10,
+        "severity": "CRITICAL"
+    },
+    "GCP_MULTIPLE_SUSPICIOUS_OPS": {
+        "threshold": 4,
+        "window_minutes": 10,
+        "severity": "HIGH"
     }
 
 }

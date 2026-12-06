@@ -63,9 +63,9 @@ def synthetic_access_denied_event():
         "userIdentity": {
             "type": "IAMUser",
             "principalId": "AIDAJEXAMPLEUSER12345",
-            "arn": "arn:aws:iam::195236889241:user/CloudGuardianS3IngestionUser",
-            "accountId": "195236889241",
-            "accessKeyId": "AKIAS25IGQKM4FZYJX5K",
+            "arn": "arn:aws:iam::111122223333:user/CloudGuardianS3IngestionUser",
+            "accountId": "111122223333",
+            "accessKeyId": "AKIAIOSFODNN7EXAMPLE",
             "userName": "CloudGuardianS3IngestionUser"
         },
         "eventTime": "2026-10-20T13:40:00Z",
@@ -75,7 +75,7 @@ def synthetic_access_denied_event():
         "sourceIPAddress": "203.0.113.19",
         "userAgent": "aws-cli/2.15.0 Python/3.11.6 Windows/10 exe/AMD64 prompt/off",
         "errorCode": "AccessDenied",
-        "errorMessage": "User: arn:aws:iam::195236889241:user/CloudGuardianS3IngestionUser is not authorized to perform: ec2:DescribeVpcs because no identity-based policy allows the ec2:DescribeVpcs action",
+        "errorMessage": "User: arn:aws:iam::111122223333:user/CloudGuardianS3IngestionUser is not authorized to perform: ec2:DescribeVpcs because no identity-based policy allows the ec2:DescribeVpcs action",
         "requestParameters": None,
         "responseElements": None,
         "requestID": "synthetic-access-denied-req-001",
@@ -83,7 +83,7 @@ def synthetic_access_denied_event():
         "readOnly": True,
         "eventType": "AwsApiCall",
         "managementEvent": True,
-        "recipientAccountId": "195236889241",
+        "recipientAccountId": "111122223333",
         "eventCategory": "Management",
         "provider": "AWS"
     }
@@ -101,8 +101,8 @@ def synthetic_high_risk_event():
         "userIdentity": {
             "type": "IAMUser",
             "principalId": "AIDAINFILTRATOR9999",
-            "arn": "arn:aws:iam::195236889241:user/infiltrator-user",
-            "accountId": "195236889241",
+            "arn": "arn:aws:iam::111122223333:user/infiltrator-user",
+            "accountId": "111122223333",
             "accessKeyId": "AKIAEXAMPLEINFILTRATE",
             "userName": "infiltrator-user"
         },
@@ -122,7 +122,7 @@ def synthetic_high_risk_event():
         "readOnly": False,
         "eventType": "AwsApiCall",
         "managementEvent": True,
-        "recipientAccountId": "195236889241",
+        "recipientAccountId": "111122223333",
         "eventCategory": "Management",
         "provider": "AWS"
     }

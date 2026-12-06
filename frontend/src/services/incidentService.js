@@ -13,6 +13,7 @@ export const incidentService = {
     if (filters.risk_level) params.append('risk_level', filters.risk_level);
     if (filters.status) params.append('status', filters.status);
     if (filters.username) params.append('username', filters.username);
+    if (filters.project_id) params.append('project_id', filters.project_id);
     if (filters.page) params.append('page', filters.page);
     if (filters.size) params.append('size', filters.size);
     if (filters.sort_by) params.append('sort_by', filters.sort_by);
