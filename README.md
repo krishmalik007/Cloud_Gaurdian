@@ -661,7 +661,6 @@ Cloud Guardian is a **functional multi-cloud security monitoring platform suppor
 - **Krish Malik** ([@krishmalik007](https://github.com/krishmalik007))
 - **Armaan**
 - **Amanpreet**
-- **Lovepreet**
 
 ### License
 
